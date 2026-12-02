@@ -1,7 +1,10 @@
 ---
 services:
   proxy:
-    build: .
+    # The image is built from the Native AOT publish output; see README.md "Build and run"
+    build:
+      context: ./server-dist/linux-x64
+      dockerfile: ../../Dockerfile
     ports:
       - "${PORT:-3000}:3000"
     environment:
