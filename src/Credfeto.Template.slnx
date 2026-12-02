@@ -2,7 +2,13 @@
   <Folder Name="/Config/">
     <File Path="../CHANGELOG.md" />
     <File Path="../README.md" />
+    <File Path="../.editorconfig" />
+    <File Path="../.globalconfig" />
     <File Path="CodeAnalysis.ruleset" />
     <File Path="global.json" />
+  </Folder>
+  <Folder Name="/Server/">
+    <Project Path="Credfeto.GitHub.Api.Proxy.Tests/Credfeto.GitHub.Api.Proxy.Tests.csproj" />
+    <Project Path="Credfeto.GitHub.Api.Proxy/Credfeto.GitHub.Api.Proxy.csproj" />
   </Folder>
 </Solution>
