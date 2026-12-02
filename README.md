@@ -327,7 +327,15 @@ template) with one or more `{proxyToken, githubPat}` pairs:
 # Ensure the credentials file is world-readable before mounting it
 chmod 644 credentials.json
 
-docker build -t github-api-proxy .
+# The image is runtime-only: publish the Native AOT binary first, then build
+# the image with the publish output as the build context (use linux-arm64 on
+# an arm64 host)
+dotnet publish src/Credfeto.GitHub.Api.Proxy/Credfeto.GitHub.Api.Proxy.csproj \
+  --configuration Release \
+  --runtime linux-x64 \
+  --output server-dist/linux-x64
+
+docker build -t github-api-proxy -f Dockerfile server-dist/linux-x64
 
 docker run -p 3000:3000 \
   -e CREDENTIALS_FILE=/app/credentials.json \
@@ -338,8 +346,10 @@ docker run -p 3000:3000 \
 ### docker-compose / podman compose
 
 Copy `credentials.example.json` to `credentials.json`, fill in your tokens,
-make it readable, then bring the stack up with either Docker Compose or
-rootless Podman Compose: `docker-compose.yml` works unmodified with both.
+make it readable, publish the app to `server-dist/linux-x64` as shown in
+"Build and run" above (the compose file builds the image from that publish
+output), then bring the stack up with either Docker Compose or rootless
+Podman Compose: `docker-compose.yml` works unmodified with both.
 
 ```sh
 chmod 644 credentials.json
