@@ -1,0 +1,133 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+namespace Credfeto.GitHub.Api.Proxy.Policy;
+
+// Patterns use \z rather than $ because .NET's $ also matches before a trailing newline,
+// whereas the JavaScript originals only match at the very end of the input.
+public static partial class RestBlocklist
+{
+    private const RegexOptions OPTIONS =
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture;
+
+    private const int TIMEOUT_MILLISECONDS = 1000;
+
+    private static readonly IReadOnlyList<RestBlockRule> Rules =
+    [
+        new(Methods: ["POST"], Pattern: GitBlobs(), Reason: "Creating git blobs is a commit-building operation"),
+        new(Methods: ["POST"], Pattern: GitTrees(), Reason: "Creating git trees is a commit-building operation"),
+        new(Methods: ["POST"], Pattern: GitCommits(), Reason: "Creating git commits is a direct commit operation"),
+        new(
+            Methods: ["POST", "PATCH", "DELETE"],
+            Pattern: GitRefs(),
+            Reason: "Mutating git refs advances or deletes branches/tags"
+        ),
+        new(
+            Methods: ["PUT"],
+            Pattern: Contents(),
+            Reason: "PUT /contents creates or updates a file (commits to the repo)"
+        ),
+        new(Methods: ["DELETE"], Pattern: Contents(), Reason: "DELETE /contents deletes a file (commits to the repo)"),
+        new(Methods: ["POST"], Pattern: GitReceivePack(), Reason: "git-receive-pack is the server side of git push"),
+        new(
+            Methods: ["GET"],
+            Pattern: ReceivePackAdvertisement(),
+            Reason: "info/refs?service=git-receive-pack is the advertisement phase of git push"
+        ),
+        new(
+            Methods: ["POST"],
+            Pattern: Merges(),
+            Reason: "POST /merges merges a branch directly without going through a pull request"
+        ),
+        new(
+            Methods: ["POST"],
+            Pattern: MergeUpstream(),
+            Reason: "merge-upstream syncs a fork with its upstream without a pull request or review"
+        ),
+        new(
+            Methods: ["PUT"],
+            Pattern: UpdateBranch(),
+            Reason: "PUT /pulls/:pull_number/update-branch merges or rebases the base branch into the pull request branch (pushes commits)"
+        ),
+    ];
+
+    public static BlockResult Check(string method, string pathAndQuery)
+    {
+        RestBlockRule? rule = Rules.FirstOrDefault(candidate =>
+            candidate.Matches(method: method, pathAndQuery: pathAndQuery)
+        );
+
+        return rule is null ? BlockResult.Allowed : BlockResult.Block(rule.Reason);
+    }
+
+    [GeneratedRegex(
+        pattern: @"^/repos/[^/]+/[^/]+/git/blobs(?:/|\?|\z)",
+        options: OPTIONS,
+        matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
+    )]
+    private static partial Regex GitBlobs();
+
+    [GeneratedRegex(
+        pattern: @"^/repos/[^/]+/[^/]+/git/trees(?:/|\?|\z)",
+        options: OPTIONS,
+        matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
+    )]
+    private static partial Regex GitTrees();
+
+    [GeneratedRegex(
+        pattern: @"^/repos/[^/]+/[^/]+/git/commits(?:/|\?|\z)",
+        options: OPTIONS,
+        matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
+    )]
+    private static partial Regex GitCommits();
+
+    [GeneratedRegex(
+        pattern: @"^/repos/[^/]+/[^/]+/git/refs(?:/|\?|\z)",
+        options: OPTIONS,
+        matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
+    )]
+    private static partial Regex GitRefs();
+
+    [GeneratedRegex(
+        pattern: @"^/repos/[^/]+/[^/]+/contents/.+",
+        options: OPTIONS,
+        matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
+    )]
+    private static partial Regex Contents();
+
+    [GeneratedRegex(
+        pattern: @"/git-receive-pack(?:\?|\z)",
+        options: OPTIONS,
+        matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
+    )]
+    private static partial Regex GitReceivePack();
+
+    [GeneratedRegex(
+        pattern: @"/info/refs.*service=git-receive-pack",
+        options: OPTIONS,
+        matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
+    )]
+    private static partial Regex ReceivePackAdvertisement();
+
+    [GeneratedRegex(
+        pattern: @"^/repos/[^/]+/[^/]+/merges(?:/|\?|\z)",
+        options: OPTIONS,
+        matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
+    )]
+    private static partial Regex Merges();
+
+    [GeneratedRegex(
+        pattern: @"^/repos/[^/]+/[^/]+/merge-upstream(?:/|\?|\z)",
+        options: OPTIONS,
+        matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
+    )]
+    private static partial Regex MergeUpstream();
+
+    [GeneratedRegex(
+        pattern: @"^/repos/[^/]+/[^/]+/pulls/[^/]+/update-branch(?:/|\?|\z)",
+        options: OPTIONS,
+        matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
+    )]
+    private static partial Regex UpdateBranch();
+}
