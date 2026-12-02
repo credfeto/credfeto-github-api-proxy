@@ -276,6 +276,17 @@ Tests cover:
 
 ## Docker
 
+The image is built from the .NET Native AOT server in
+`src/Credfeto.GitHub.Api.Proxy` on a chiseled, non-root runtime image. It
+listens on `PORT` (default `3000`). The image build runs the binary with
+`--self-test`, which loads its configuration, globalisation, cryptography and
+endpoint wiring without starting the server, and fails if any of those fail.
+The Dockerfile `HEALTHCHECK` runs it with `--health-check` against `/ping`.
+
+> The .NET server is being ported in stages (issue #244). Until the
+> forwarding stage lands, the image answers `/ping` only and does not yet
+> proxy requests to GitHub.
+
 Both the fake proxy token and the real GitHub PAT are passed via a
 **credentials file** — never baked into the image.
 
@@ -295,7 +306,7 @@ template) with one or more `{proxyToken, githubPat}` pairs:
 
 > **File-permission requirement when running in Docker**
 >
-> The production container image runs as the `nonroot` user (UID **65532**).
+> The production container image runs as the non-root `app` user (UID **1654**).
 > The credentials file must be readable by that UID, so ensure it has at least
 > world-readable permissions on the host before mounting it:
 >

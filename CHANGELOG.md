@@ -56,7 +56,8 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Document gh CLI HTTP cache caveat behind stale "malformed version:" errors (issue #66)
 - Bump vitest and @vitest/coverage-v8 from 4.1.8 to 4.1.11 to resolve npm peer-dependency conflict
 - Updated actions to Node.js 24: checkout v6.0.3, setup-buildx-action v4.1.0, build-push-action v7.2.0
-- Rewrite the proxy as a .NET 11 Native AOT web server (#244)
+- Stage 1 of .NET 11 Native AOT rewrite: solution scaffold, /ping, --self-test/--health-check
+- Replace Node Dockerfile with chiseled non-root .NET image and update compose
 ### Deprecated
 ### Removed
 ### Deployment Changes

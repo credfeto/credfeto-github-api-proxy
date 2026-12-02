@@ -1,41 +1,43 @@
-FROM node:26-alpine AS builder
+FROM mcr.microsoft.com/dotnet/sdk:11.0.100-resolute-aot AS builder
 
-WORKDIR /app
+# Native AOT cannot cross-compile between architectures, so the build stage runs on the target platform
+ARG TARGETARCH
 
-COPY package*.json esbuild.config.mjs ./
-RUN npm ci --ignore-scripts
+WORKDIR /src
 
-COPY tsconfig.json ./
-COPY src/ ./src/
-RUN npm run build
+COPY .editorconfig .globalconfig ./
+COPY src/global.json src/Directory.Build.props src/Packaging.props src/UnitTests.props src/Credfeto.Template.slnx src/
+COPY src/Credfeto.GitHub.Api.Proxy/ src/Credfeto.GitHub.Api.Proxy/
 
-# ── Test stage — Docker build fails here if any test fails ──────────────────
-FROM builder AS tester
-
-RUN npm test
-
-# Copy the startup-integration test script and run it against the built bundle.
-# This validates real process exit codes for all bad-config scenarios and
-# confirms the app starts successfully when given a valid credentials file.
-COPY scripts/test-startup.sh ./scripts/test-startup.sh
-RUN sh scripts/test-startup.sh
+RUN case "${TARGETARCH}" in \
+      amd64) RID=linux-x64 ;; \
+      arm64) RID=linux-arm64 ;; \
+      *) echo "Unsupported architecture: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac \
+    && dotnet publish src/Credfeto.GitHub.Api.Proxy/Credfeto.GitHub.Api.Proxy.csproj \
+      --configuration Release \
+      --runtime "${RID}" \
+      --output /out
 
 
-FROM gcr.io/distroless/nodejs20-debian12:nonroot AS runtime
+FROM mcr.microsoft.com/dotnet/runtime-deps:11.0.0-resolute-chiseled AS runtime
 
-WORKDIR /app
+WORKDIR /usr/src/app
 
-# Copy from tester (not builder directly) so tests must pass before the image is assembled
-COPY --from=tester /app/dist/index.js ./
+COPY --from=builder /out/Credfeto.GitHub.Api.Proxy ./
+COPY --from=builder /out/appsettings.json ./
 
 ENV PORT=3000
-ENV NODE_ENV=production
 
 EXPOSE 3000
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
- CMD ["/nodejs/bin/node", "-e", \
-   "require('http').get('http://localhost:3000/health', (r) => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
+# 1654 is the non-root "app" user that the chiseled image provides
+USER 1654
 
-# distroless runs as nonroot (uid 65532) by default
-CMD ["index.js"]
+# Fails the image build if the AOT binary cannot load its configuration, globalisation or cryptography
+RUN ["/usr/src/app/Credfeto.GitHub.Api.Proxy", "--self-test"]
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
+  CMD ["/usr/src/app/Credfeto.GitHub.Api.Proxy", "--health-check", "http://127.0.0.1:3000/ping"]
+
+ENTRYPOINT ["/usr/src/app/Credfeto.GitHub.Api.Proxy"]
