@@ -8,6 +8,8 @@
     <File Path="global.json" />
   </Folder>
   <Folder Name="/Server/">
+    <Project Path="Credfeto.GitHub.Api.Proxy.Policy.Tests/Credfeto.GitHub.Api.Proxy.Policy.Tests.csproj" />
+    <Project Path="Credfeto.GitHub.Api.Proxy.Policy/Credfeto.GitHub.Api.Proxy.Policy.csproj" />
     <Project Path="Credfeto.GitHub.Api.Proxy.Tests/Credfeto.GitHub.Api.Proxy.Tests.csproj" />
     <Project Path="Credfeto.GitHub.Api.Proxy/Credfeto.GitHub.Api.Proxy.csproj" />
   </Folder>
