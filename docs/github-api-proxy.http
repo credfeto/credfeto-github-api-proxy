@@ -19,6 +19,11 @@
 # Expected: 200 {"status":"ok"}
 GET {{proxyHost}}/health
 
+### Ping (.NET server, used by the container HEALTHCHECK); no authentication required
+# Expected: 200 {"value":"pong"}
+GET {{proxyHost}}/ping
+Accept: application/json
+
 ###############################################################################
 # GraphQL (github.com path)
 ###############################################################################
