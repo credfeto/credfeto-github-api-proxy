@@ -92,6 +92,14 @@ public sealed class ApiUrlRewriterTests : TestBase
         "{\"url\":\"https:\\/\\/api.github.com\\/repos\\/alice\\/myrepo\"}",
         "{\"url\":\"" + PROXY_ORIGIN + "/repos/alice/myrepo\"}"
     )]
+    [InlineData(
+        "{\"bad\":\"\\ud800\",\"url\":\"" + API_URL + "\",\"https://api.github.com/\\ud800\":1}",
+        "{\"bad\":\"\\ud800\",\"url\":\"" + PROXY_URL + "\",\"https://api.github.com/\\ud800\":1}"
+    )]
+    [InlineData(
+        "{\"bad\":\"https://api.github.com/\\ud800\",\"url\":\"" + API_URL + "\"}",
+        "{\"bad\":\"https://api.github.com/\\ud800\",\"url\":\"" + PROXY_URL + "\"}"
+    )]
     public static void RewritesStringValuesInJsonBodies(string json, string expected)
     {
         Assert.Equal(expected: expected, actual: RewriteJson(json));
@@ -119,7 +127,6 @@ public sealed class ApiUrlRewriterTests : TestBase
     [InlineData("{\"url\":\"" + API_URL + "\"} trailing")]
     [InlineData("{\"url\":\"" + API_URL + "\"")]
     [InlineData("{\"url\":\"" + API_URL + "\",}")]
-    [InlineData("{\"bad\":\"\\ud800\",\"url\":\"" + API_URL + "\"}")]
     public static void ReturnsTheSameBodyInstanceWhenNothingIsRewritten(string json)
     {
         AssertBodyReturnedUnchanged(Encoding.UTF8.GetBytes(json));
@@ -164,7 +171,8 @@ public sealed class ApiUrlRewriterTests : TestBase
 
         ReadOnlyMemory<byte> result = ApiUrlRewriter.RewriteJsonBody(
             body: Encoding.UTF8.GetBytes("{\"url\":\"" + API_URL + "\",\"n\":1}"),
-            proxyOrigin: trickyOrigin
+            proxyOrigin: trickyOrigin,
+            graphQLQuery: null
         );
 
         using JsonDocument document = JsonDocument.Parse(result);
@@ -181,7 +189,8 @@ public sealed class ApiUrlRewriterTests : TestBase
     {
         ReadOnlyMemory<byte> result = ApiUrlRewriter.RewriteJsonBody(
             body: Encoding.UTF8.GetBytes(json),
-            proxyOrigin: PROXY_ORIGIN
+            proxyOrigin: PROXY_ORIGIN,
+            graphQLQuery: null
         );
 
         return Encoding.UTF8.GetString(result.Span);
@@ -190,7 +199,11 @@ public sealed class ApiUrlRewriterTests : TestBase
     private static void AssertBodyReturnedUnchanged(byte[] body)
     {
         ReadOnlyMemory<byte> expected = body;
-        ReadOnlyMemory<byte> result = ApiUrlRewriter.RewriteJsonBody(body: body, proxyOrigin: PROXY_ORIGIN);
+        ReadOnlyMemory<byte> result = ApiUrlRewriter.RewriteJsonBody(
+            body: body,
+            proxyOrigin: PROXY_ORIGIN,
+            graphQLQuery: null
+        );
 
         Assert.True(condition: result.Equals(expected), userMessage: "Should return the original body");
     }
