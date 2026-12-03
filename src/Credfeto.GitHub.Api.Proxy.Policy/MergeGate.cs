@@ -35,8 +35,6 @@ public static partial class MergeGate
 
     private const string MERGE_STATE_STATUS_PROPERTY = "mergeStateStatus";
 
-    private const int TIMEOUT_MILLISECONDS = 1000;
-
     private static readonly IReadOnlyList<string> MergePullRequestMutation = [MERGE_PULL_REQUEST_MUTATION];
 
     private static readonly IReadOnlySet<string> AllowedMergeStates = new HashSet<string>(
@@ -204,7 +202,7 @@ public static partial class MergeGate
     [GeneratedRegex(
         pattern: @"^/repos/(?<owner>[^/]+)/(?<repo>[^/]+)/pulls/(?<number>[0-9]+)/merge/?(?:\?|\z)",
         options: RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture,
-        matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
+        matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
     )]
     private static partial Regex RestMergePath();
 }
