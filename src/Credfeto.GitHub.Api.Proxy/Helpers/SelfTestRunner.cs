@@ -6,6 +6,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
+using Credfeto.GitHub.Api.Proxy.Forwarding;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Routing;
@@ -67,6 +68,9 @@ public static class SelfTestRunner
         LoadCryptography();
 
         _ = app.Services.GetRequiredService<IServer>();
+
+        // Resolving the handler activates the whole forwarding graph, which trimming could otherwise break
+        _ = app.Services.GetRequiredService<ProxyRequestHandler>();
 
         IEndpointRouteBuilder routes = app;
         _ = routes.DataSources.SelectMany(static dataSource => dataSource.Endpoints).Count();

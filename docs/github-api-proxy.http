@@ -371,3 +371,27 @@ GET {{proxyHost}}/repos/credfeto/credfeto-github-api-proxy/issues
 # Expected: 401 {"message":"Invalid proxy token"}
 GET {{proxyHost}}/repos/credfeto/credfeto-github-api-proxy/issues
 Authorization: Bearer invalid-token-that-does-not-match-any-credential
+
+###############################################################################
+# Request body validation
+###############################################################################
+
+### Invalid JSON body — proxy returns 400 before authentication or forwarding
+# Expected: 400 {"message":"Bad request: invalid JSON body"}
+POST {{proxyHost}}/repos/credfeto/credfeto-github-api-proxy/issues
+Authorization: Bearer {{proxyToken}}
+Content-Type: application/json
+
+{"title":
+
+###
+
+### BLOCKED: batched (array) GraphQL request — not supported by the proxy
+# Expected: 403 {"message":"Operation blocked by proxy policy",...}
+POST {{proxyHost}}/graphql
+Authorization: Bearer {{proxyToken}}
+Content-Type: application/json
+
+[
+  { "query": "query { viewer { login } }" }
+]
