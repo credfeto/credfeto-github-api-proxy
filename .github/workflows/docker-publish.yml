@@ -15,8 +15,24 @@ jobs:
       - name: "Checkout"
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: "Install dotnet"
+        uses: ./.github/actions/dotnet-install
+        with:
+          github-token: "${{secrets.GITHUB_TOKEN}}"
+          nuget-public-restore-feed: "${{vars.NUGET_PUBLIC_RESTORE_FEED || 'https://api.nuget.org/v3/index.json'}}"
+
+      # The image is runtime-only, so the Native AOT binary is published first and becomes the build context
+      - name: "Publish Native AOT server"
+        uses: ./.github/actions/dotnet-publish
+        with:
+          production-build: "true"
+          build-version: "0.0.0.${{github.run_number}}"
+          release: "true"
+          platform: "linux-x64"
+          project-to-publish: "Credfeto.GitHub.Api.Proxy"
+
       - name: "Set up Docker Buildx"
-        uses: docker/setup-buildx-action@594f3bf4285d9ea8dc53c9a0c9c4092420091003 # v4.4.0
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: "Docker: Login to GitHub Container Registry"
         if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')
@@ -30,7 +46,8 @@ jobs:
         if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/heads/release/')
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: .
+          context: "server-dist/linux-x64"
+          file: "Dockerfile"
           push: false
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -39,7 +56,8 @@ jobs:
         if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: .
+          context: "server-dist/linux-x64"
+          file: "Dockerfile"
           push: true
           tags: |
             ghcr.io/credfeto/github-api-proxy:latest
