@@ -33,15 +33,12 @@ public static class CreatePullRequestTransform
         ",\"" + HEAD_REPOSITORY_ID_PROPERTY + "\":"
     );
 
-    // The original parser imposes no practical nesting limit; this reader never recurses, so none is needed here.
-    private static readonly JsonReaderOptions ReaderOptions = new() { MaxDepth = int.MaxValue };
-
     // The body is spliced rather than re-serialised, so every other byte of the request is preserved.
     public static ReadOnlyMemory<byte> FillHeadRepositoryId(ReadOnlyMemory<byte> body)
     {
         try
         {
-            return Splice(body: body, edit: FindEdit(body.Span));
+            return FindEdit(body.Span) is { } edit ? JsonBodySplice.Apply(body: body, edits: [edit]) : body;
         }
         catch (JsonException)
         {
@@ -49,7 +46,7 @@ public static class CreatePullRequestTransform
         }
     }
 
-    private static BodyEdit? FindEdit(ReadOnlySpan<byte> json)
+    private static JsonBodySplice.Edit? FindEdit(ReadOnlySpan<byte> json)
     {
         EnsureSingleValue(json);
 
@@ -72,7 +69,7 @@ public static class CreatePullRequestTransform
             : null;
     }
 
-    private static BodyEdit? FindInputEdit(ReadOnlySpan<byte> json, int inputStart)
+    private static JsonBodySplice.Edit? FindInputEdit(ReadOnlySpan<byte> json, int inputStart)
     {
         ObjectScan headRepositoryId = ScanObject(json: json, start: inputStart, name: HEAD_REPOSITORY_ID_PROPERTY);
 
@@ -93,12 +90,12 @@ public static class CreatePullRequestTransform
             .ToArray();
 
         return headRepositoryId.Value is { } nullHeadRepositoryId
-            ? new BodyEdit(
+            ? new JsonBodySplice.Edit(
                 Start: nullHeadRepositoryId.Start,
                 Length: nullHeadRepositoryId.Length,
                 Utf8Json: repositoryIdJson
             )
-            : new BodyEdit(
+            : new JsonBodySplice.Edit(
                 Start: headRepositoryId.End,
                 Length: 0,
                 Utf8Json: [.. HeadRepositoryIdPropertyPrefixUtf8, .. repositoryIdJson]
@@ -143,7 +140,7 @@ public static class CreatePullRequestTransform
 
     private static string? ReadString(ReadOnlySpan<byte> json, int start)
     {
-        Utf8JsonReader reader = new(jsonData: json[start..], options: ReaderOptions);
+        Utf8JsonReader reader = new(jsonData: json[start..], options: JsonBodySplice.ReaderOptions);
         reader.Read();
 
         try
@@ -161,7 +158,7 @@ public static class CreatePullRequestTransform
     // passed through as is.
     private static void EnsureSingleValue(ReadOnlySpan<byte> json)
     {
-        Utf8JsonReader reader = new(jsonData: json, options: ReaderOptions);
+        Utf8JsonReader reader = new(jsonData: json, options: JsonBodySplice.ReaderOptions);
         reader.Read();
         reader.Skip();
         _ = reader.Read();
@@ -170,7 +167,7 @@ public static class CreatePullRequestTransform
     // Duplicate keys resolve to their last occurrence, as they do for the JSON parsers either side of the proxy.
     private static ObjectScan ScanObject(ReadOnlySpan<byte> json, int start, string name)
     {
-        Utf8JsonReader reader = new(jsonData: json[start..], options: ReaderOptions);
+        Utf8JsonReader reader = new(jsonData: json[start..], options: JsonBodySplice.ReaderOptions);
 
         if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
         {
@@ -214,25 +211,6 @@ public static class CreatePullRequestTransform
         }
     }
 
-    private static ReadOnlyMemory<byte> Splice(ReadOnlyMemory<byte> body, BodyEdit? edit)
-    {
-        if (edit is not { } change)
-        {
-            return body;
-        }
-
-        ReadOnlySpan<byte> original = body.Span;
-
-        byte[] result =
-        [
-            .. original[..change.Start],
-            .. change.Utf8Json,
-            .. original[(change.Start + change.Length)..],
-        ];
-
-        return result;
-    }
-
     [DebuggerDisplay("Start={Start}, Length={Length}, TokenType={TokenType}")]
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct PropertyValue(int Start, int Length, JsonTokenType TokenType);
@@ -240,7 +218,4 @@ public static class CreatePullRequestTransform
     [DebuggerDisplay("End={End}")]
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct ObjectScan(PropertyValue? Value, int End);
-
-    [DebuggerDisplay("Start={Start}, Length={Length}")]
-    private readonly record struct BodyEdit(int Start, int Length, byte[] Utf8Json);
 }
