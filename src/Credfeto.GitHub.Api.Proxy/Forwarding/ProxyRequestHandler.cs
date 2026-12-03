@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http.Headers;
+using System.Net.Mime;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -23,8 +24,6 @@ public sealed partial class ProxyRequestHandler
     private const string GRAPHQL_PATH = "/graphql";
 
     private const string HEALTH_PATH = "/health";
-
-    private const string JSON_MEDIA_TYPE = "application/json";
 
     private const string QUERY_PROPERTY = "query";
 
@@ -92,9 +91,11 @@ public sealed partial class ProxyRequestHandler
             return null;
         }
 
+        string? operation = body.Operation;
+
         await this.AuthorizeAndForwardAsync(context: context, target: target, body: body);
 
-        return body.Operation;
+        return operation;
     }
 
     private async Task AuthorizeAndForwardAsync(HttpContext context, RequestTarget target, ParsedBody body)
@@ -252,13 +253,7 @@ public sealed partial class ProxyRequestHandler
 
         if (!parseAsJson)
         {
-            return new(
-                Bytes: bytes,
-                HasBody: HasBody(context.Request),
-                Json: null,
-                GraphQLQuery: null,
-                Operation: null
-            );
+            return new(Bytes: bytes, HasBody: HasBody(context.Request), Json: null, GraphQLQuery: null);
         }
 
         JsonElement? json = ParseJson(bytes);
@@ -274,14 +269,11 @@ public sealed partial class ProxyRequestHandler
             return null;
         }
 
-        string? graphQLQuery = isGraphQLPost ? GetGraphQLQuery(element) : null;
-
         return new(
             Bytes: bytes,
             HasBody: true,
             Json: element,
-            GraphQLQuery: graphQLQuery,
-            Operation: DescribeOperation(graphQLQuery)
+            GraphQLQuery: isGraphQLPost ? GetGraphQLQuery(element) : null
         );
     }
 
@@ -406,7 +398,7 @@ public sealed partial class ProxyRequestHandler
     private static bool IsJsonMediaType(string? contentType)
     {
         return MediaTypeHeaderValue.TryParse(input: contentType, out MediaTypeHeaderValue? parsed)
-            && StringComparer.OrdinalIgnoreCase.Equals(x: parsed.MediaType, y: JSON_MEDIA_TYPE);
+            && StringComparer.OrdinalIgnoreCase.Equals(x: parsed.MediaType, y: MediaTypeNames.Application.Json);
     }
 
     // Express routes ignore case and a trailing slash, and GitHub may too, so neither can skip the checks.
@@ -454,11 +446,8 @@ public sealed partial class ProxyRequestHandler
     private static partial Regex GraphQLOperation();
 
     [DebuggerDisplay("{Bytes.Length} bytes, Operation: {Operation}")]
-    private sealed record ParsedBody(
-        ReadOnlyMemory<byte> Bytes,
-        bool HasBody,
-        JsonElement? Json,
-        string? GraphQLQuery,
-        string? Operation
-    );
+    private sealed record ParsedBody(ReadOnlyMemory<byte> Bytes, bool HasBody, JsonElement? Json, string? GraphQLQuery)
+    {
+        public string? Operation => DescribeOperation(this.GraphQLQuery);
+    }
 }
