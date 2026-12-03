@@ -45,14 +45,12 @@ public sealed record ProxySettings(string? PublicScheme, TimeSpan CacheTimeToLiv
             return null;
         }
 
-        if (StringComparer.Ordinal.Equals(x: value, y: HTTP_SCHEME))
+        if (
+            StringComparer.Ordinal.Equals(x: value, y: HTTP_SCHEME)
+            || StringComparer.Ordinal.Equals(x: value, y: HTTPS_SCHEME)
+        )
         {
-            return HTTP_SCHEME;
-        }
-
-        if (StringComparer.Ordinal.Equals(x: value, y: HTTPS_SCHEME))
-        {
-            return HTTPS_SCHEME;
+            return value;
         }
 
         throw new InvalidPublicBaseSchemeException(
