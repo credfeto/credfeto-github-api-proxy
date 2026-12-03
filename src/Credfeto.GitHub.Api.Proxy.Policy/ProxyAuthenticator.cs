@@ -15,8 +15,6 @@ public static partial class ProxyAuthenticator
 
     private const string TOKEN_GROUP = "token";
 
-    private const int TIMEOUT_MILLISECONDS = 1000;
-
     public static ProxyAuthentication Authenticate(
         string? authorizationHeader,
         IReadOnlyList<CredentialPair> credentials
@@ -50,7 +48,7 @@ public static partial class ProxyAuthenticator
     [GeneratedRegex(
         pattern: @"^(?:bearer|token)\s+(?<token>[^\n\r\p{Zl}\p{Zp}]+)\z",
         options: RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture,
-        matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
+        matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
     )]
     private static partial Regex SchemeAndToken();
 }
