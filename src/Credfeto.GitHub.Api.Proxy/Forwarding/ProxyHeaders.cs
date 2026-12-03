@@ -14,6 +14,8 @@ public static class ProxyHeaders
 {
     public const string ETAG = "etag";
 
+    public const string X_FORWARDED_PROTO = "x-forwarded-proto";
+
     // HeaderNames has no constant for this one, nor for the X-Forwarded-* headers below.
     private const string PROXY_CONNECTION = "proxy-connection";
 
@@ -39,7 +41,7 @@ public static class ProxyHeaders
             HeaderNames.IfNoneMatch,
             "x-forwarded-for",
             "x-forwarded-host",
-            "x-forwarded-proto",
+            X_FORWARDED_PROTO,
             HeaderNames.AcceptEncoding,
             HeaderNames.ContentLength,
             HeaderNames.TE,
