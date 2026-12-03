@@ -491,7 +491,8 @@ public sealed class GitHubForwarder
         await context.Response.Body.WriteAsync(buffer: response.Body, cancellationToken: context.RequestAborted);
     }
 
-    private static bool IsUpstreamFailure(Exception exception)
+    // A transport failure talking to GitHub, as opposed to a cancellation or a bug in the proxy.
+    internal static bool IsUpstreamFailure(Exception exception)
     {
         return exception is HttpRequestException or IOException;
     }
