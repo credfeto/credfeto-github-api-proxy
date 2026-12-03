@@ -29,6 +29,8 @@ public static class CreatePullRequestTransform
 
     private const char NEXT_LINE = (char)0x0085;
 
+    private static readonly byte[] CreatePullRequestFieldUtf8 = Encoding.UTF8.GetBytes(CREATE_PULL_REQUEST_FIELD);
+
     private static readonly byte[] HeadRepositoryIdPropertyPrefixUtf8 = Encoding.UTF8.GetBytes(
         ",\"" + HEAD_REPOSITORY_ID_PROPERTY + "\":"
     );
@@ -36,18 +38,17 @@ public static class CreatePullRequestTransform
     // The body is spliced rather than re-serialised, so every other byte of the request is preserved.
     public static ReadOnlyMemory<byte> FillHeadRepositoryId(ReadOnlyMemory<byte> body)
     {
-        try
-        {
-            return FindEdit(body.Span) is { } edit ? JsonBodySplice.Apply(body: body, edits: [edit]) : body;
-        }
-        catch (JsonException)
-        {
-            return body;
-        }
+        return JsonBodySplice.ApplySingle(body: body, findEdit: FindEdit);
     }
 
     private static JsonBodySplice.Edit? FindEdit(ReadOnlySpan<byte> json)
     {
+        // Only a \u escape can spell a letter, so a body holding neither the field name nor one has nothing to fill.
+        if (json.IndexOf(CreatePullRequestFieldUtf8) < 0 && json.IndexOf("\\u"u8) < 0)
+        {
+            return null;
+        }
+
         EnsureSingleValue(json);
 
         if (!IsCreatePullRequestMutation(json))
@@ -178,7 +179,7 @@ public static class CreatePullRequestTransform
 
         while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
         {
-            bool isMatch = IsPropertyName(reader: in reader, name: name);
+            bool isMatch = JsonBodySplice.NameEquals(reader: in reader, name: name);
             reader.Read();
 
             int valueStart = (int)reader.TokenStartIndex;
@@ -196,19 +197,6 @@ public static class CreatePullRequestTransform
         }
 
         return new ObjectScan(Value: value, End: start + (int)reader.TokenStartIndex);
-    }
-
-    private static bool IsPropertyName(in Utf8JsonReader reader, string name)
-    {
-        try
-        {
-            return reader.ValueTextEquals(name);
-        }
-        catch (InvalidOperationException)
-        {
-            // Thrown when the name holds a lone UTF-16 surrogate escape, which can never match an ASCII name.
-            return false;
-        }
     }
 
     [DebuggerDisplay("Start={Start}, Length={Length}, TokenType={TokenType}")]
