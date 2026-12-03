@@ -15,7 +15,7 @@ public sealed class MergeStateLookup
 {
     private const string JSON_MEDIA_TYPE = "application/json";
 
-    private static readonly Uri GraphQLEndpoint = new("https://" + UpstreamHosts.API_HOST + "/graphql");
+    private static readonly Uri GraphQLEndpoint = new("https://" + GitHubUpstream.API_HOST + "/graphql");
 
     private readonly HttpMessageInvoker _invoker;
     private readonly ForwardingLimits _limits;

@@ -4,7 +4,7 @@ namespace Credfeto.GitHub.Api.Proxy.Policy;
 
 public static class GitHubUpstream
 {
-    internal const string API_HOST = "api.github.com";
+    public const string API_HOST = "api.github.com";
 
     private const string UPLOADS_HOST = "uploads.github.com";
 
