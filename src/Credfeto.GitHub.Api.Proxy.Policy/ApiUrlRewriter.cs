@@ -18,7 +18,11 @@ public static partial class ApiUrlRewriter
 
     private const byte QUOTE = (byte)'"';
 
+    private const byte BACKSLASH = (byte)'\\';
+
     private static readonly byte[] ApiHostUtf8 = Encoding.UTF8.GetBytes(GitHubUpstream.API_HOST);
+
+    private static readonly byte[] FieldNameUtf8 = Encoding.UTF8.GetBytes(AdminMergeMaskKeys.FIELD_NAME);
 
     private static readonly byte[] FalseUtf8 = "false"u8.ToArray();
 
@@ -39,7 +43,9 @@ public static partial class ApiUrlRewriter
         string? graphQLQuery
     )
     {
-        if (graphQLQuery is null && body.Span.IndexOf(ApiHostUtf8) < 0)
+        ReadOnlySpan<byte> span = body.Span;
+
+        if (span.IndexOf(ApiHostUtf8) < 0 && (graphQLQuery is null || CannotHoldMaskedField(span, graphQLQuery)))
         {
             return body;
         }
@@ -58,6 +64,15 @@ public static partial class ApiUrlRewriter
         {
             return body;
         }
+    }
+
+    // With no alias in the query only the field's own name is masked, and with no escape in the body that name
+    // can only appear verbatim, so a body without it has nothing to mask and the reader pass can be skipped.
+    private static bool CannotHoldMaskedField(ReadOnlySpan<byte> body, string graphQLQuery)
+    {
+        return !graphQLQuery.Contains(value: AdminMergeMaskKeys.FIELD_NAME, comparisonType: StringComparison.Ordinal)
+            && body.IndexOf(FieldNameUtf8) < 0
+            && body.IndexOf(BACKSLASH) < 0;
     }
 
     private static List<JsonBodySplice.Edit> FindReplacements(
