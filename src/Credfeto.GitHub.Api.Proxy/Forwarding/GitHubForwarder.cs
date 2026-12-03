@@ -8,7 +8,6 @@ using System.Net.Mime;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using Credfeto.GitHub.Api.Proxy.Json;
 using Credfeto.GitHub.Api.Proxy.Models;
 using Credfeto.GitHub.Api.Proxy.Policy;
 using Microsoft.AspNetCore.Http;
@@ -59,7 +58,7 @@ public sealed class GitHubForwarder
 
         if (string.IsNullOrEmpty(requestHost))
         {
-            await WriteMessageAsync(
+            await JsonResponseWriter.WriteMessageAsync(
                 context: context,
                 statusCode: StatusCodes.Status400BadRequest,
                 message: MissingHost
@@ -473,7 +472,11 @@ public sealed class GitHubForwarder
     {
         this._logger.UpstreamError(exception.Message);
 
-        return WriteMessageAsync(context: context, statusCode: StatusCodes.Status502BadGateway, message: BadGateway);
+        return JsonResponseWriter.WriteMessageAsync(
+            context: context,
+            statusCode: StatusCodes.Status502BadGateway,
+            message: BadGateway
+        );
     }
 
     private static async Task WriteBufferedAsync(
@@ -486,16 +489,6 @@ public sealed class GitHubForwarder
         context.Response.ContentLength = response.Body.Length;
 
         await context.Response.Body.WriteAsync(buffer: response.Body, cancellationToken: context.RequestAborted);
-    }
-
-    private static Task WriteMessageAsync(HttpContext context, int statusCode, MessageResponse message)
-    {
-        return JsonResponseWriter.WriteAsync(
-            context: context,
-            statusCode: statusCode,
-            value: message,
-            jsonTypeInfo: AppJsonContext.Default.MessageResponse
-        );
     }
 
     private static bool IsUpstreamFailure(Exception exception)

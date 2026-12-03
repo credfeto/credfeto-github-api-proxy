@@ -103,10 +103,10 @@ public sealed partial class ProxyRequestHandler
 
         if (authentication.Credential is null)
         {
-            await WriteMessageAsync(
+            await JsonResponseWriter.WriteMessageAsync(
                 context: context,
                 statusCode: StatusCodes.Status401Unauthorized,
-                message: authentication.Failure ?? string.Empty
+                message: new(authentication.Failure ?? string.Empty)
             );
 
             return;
@@ -232,10 +232,10 @@ public sealed partial class ProxyRequestHandler
 
         if (bytes is null)
         {
-            await WriteMessageAsync(
+            await JsonResponseWriter.WriteMessageAsync(
                 context: context,
                 statusCode: StatusCodes.Status413PayloadTooLarge,
-                message: "Request body too large"
+                message: new("Request body too large")
             );
 
             return null;
@@ -256,10 +256,10 @@ public sealed partial class ProxyRequestHandler
 
         if (json is not { } element)
         {
-            await WriteMessageAsync(
+            await JsonResponseWriter.WriteMessageAsync(
                 context: context,
                 statusCode: StatusCodes.Status400BadRequest,
-                message: "Bad request: invalid JSON body"
+                message: new("Bad request: invalid JSON body")
             );
 
             return null;
@@ -402,16 +402,6 @@ public sealed partial class ProxyRequestHandler
     {
         return StringComparer.OrdinalIgnoreCase.Equals(x: path, y: expected)
             || StringComparer.OrdinalIgnoreCase.Equals(x: path, y: expected + "/");
-    }
-
-    private static Task WriteMessageAsync(HttpContext context, int statusCode, string message)
-    {
-        return JsonResponseWriter.WriteAsync(
-            context: context,
-            statusCode: statusCode,
-            value: new MessageResponse(message),
-            jsonTypeInfo: AppJsonContext.Default.MessageResponse
-        );
     }
 
     private static Task WriteBlockedAsync(HttpContext context, string? reason, string? method, string? path)
