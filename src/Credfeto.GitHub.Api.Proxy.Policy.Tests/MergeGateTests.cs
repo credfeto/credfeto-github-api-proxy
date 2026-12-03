@@ -30,8 +30,6 @@ public sealed class MergeGateTests : TestBase
     [InlineData("UNSTABLE")]
     public static void AllowsMergeableStates(string state)
     {
-        Assert.True(condition: MergeGate.IsMergeStateAllowed(state), userMessage: "Should be allowed");
-
         BlockResult result = MergeGate.CheckMergeState(state);
 
         Assert.False(condition: result.Blocked, userMessage: "Should not be blocked");
@@ -47,8 +45,6 @@ public sealed class MergeGateTests : TestBase
     [InlineData("clean")]
     public static void DeniesUnmergeableStates(string state)
     {
-        Assert.False(condition: MergeGate.IsMergeStateAllowed(state), userMessage: "Should not be allowed");
-
         BlockResult result = MergeGate.CheckMergeState(state);
 
         Assert.True(condition: result.Blocked, userMessage: "Should be blocked");
@@ -63,8 +59,6 @@ public sealed class MergeGateTests : TestBase
     [Fact]
     public static void DeniesAMissingStateAsUnknown()
     {
-        Assert.False(condition: MergeGate.IsMergeStateAllowed(null), userMessage: "Should not be allowed");
-
         BlockResult result = MergeGate.CheckMergeState(null);
 
         Assert.True(condition: result.Blocked, userMessage: "Should be blocked");
@@ -133,12 +127,9 @@ public sealed class MergeGateTests : TestBase
     }
 
     [Fact]
-    public static void IsGraphQLMergePullRequestMutationFindsAMergeMutation()
+    public static void CheckGraphQLGatesAMergeMutation()
     {
-        Assert.True(
-            condition: MergeGate.IsGraphQLMergePullRequestMutation(QueryBody(INLINE_MERGE)),
-            userMessage: "Should be a merge mutation"
-        );
+        Assert.NotEqual(expected: MergeGateDecision.NotGated, actual: MergeGate.CheckGraphQL(QueryBody(INLINE_MERGE)));
     }
 
     [Theory]
@@ -146,24 +137,18 @@ public sealed class MergeGateTests : TestBase
         "mutation { enablePullRequestAutoMerge(input:{pullRequestId:\"PR_x\"}) { pullRequest { autoMergeRequest { enabledAt } } } }"
     )]
     [InlineData("query { viewer { login } }")]
-    public static void IsGraphQLMergePullRequestMutationIgnoresOtherOperations(string query)
+    public static void CheckGraphQLDoesNotGateNonMergeOperations(string query)
     {
-        Assert.False(
-            condition: MergeGate.IsGraphQLMergePullRequestMutation(QueryBody(query)),
-            userMessage: "Should not be a merge mutation"
-        );
+        Assert.Equal(expected: MergeGateDecision.NotGated, actual: MergeGate.CheckGraphQL(QueryBody(query)));
     }
 
     [Theory]
     [InlineData("null")]
     [InlineData("\"string\"")]
     [InlineData("[]")]
-    public static void IsGraphQLMergePullRequestMutationIgnoresANonObjectBody(string json)
+    public static void CheckGraphQLDoesNotGateANonObjectBody(string json)
     {
-        Assert.False(
-            condition: MergeGate.IsGraphQLMergePullRequestMutation(Parse(json)),
-            userMessage: "Should not be a merge mutation"
-        );
+        Assert.Equal(expected: MergeGateDecision.NotGated, actual: MergeGate.CheckGraphQL(Parse(json)));
     }
 
     [Theory]
@@ -173,11 +158,11 @@ public sealed class MergeGateTests : TestBase
     [InlineData(
         "query Noop { viewer { login } }\nmutation DoIt { mergePullRequest(input:{pullRequestId:\"PR_x\"}) { pullRequest { merged } } }"
     )]
-    public static void IsGraphQLMergePullRequestMutationSeesPastCommentsAndOtherOperations(string query)
+    public static void CheckGraphQLSeesPastCommentsAndOtherOperations(string query)
     {
-        Assert.True(
-            condition: MergeGate.IsGraphQLMergePullRequestMutation(Body(query: query, operationName: "DoIt")),
-            userMessage: "Should be a merge mutation"
+        Assert.NotEqual(
+            expected: MergeGateDecision.NotGated,
+            actual: MergeGate.CheckGraphQL(Body(query: query, operationName: "DoIt"))
         );
     }
 
