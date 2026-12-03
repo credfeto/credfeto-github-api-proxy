@@ -154,15 +154,17 @@ path. This proxy speaks the `api.github.com` URL surface (so that requests
 forward 1:1 upstream), so without intervention every `gh` call against the
 proxy 404s.
 
-The fix is a tiny middleware in `src/app.ts` that strips `/api/v3` from
-incoming URLs before the auth/blocklist/forward pipeline sees them. Both
+The fix is `EnterprisePathNormalizer`
+(`src/Credfeto.GitHub.Api.Proxy.Policy/EnterprisePathNormalizer.cs`), which
+strips `/api/v3` from incoming URLs (and maps `/api/graphql` to `/graphql`)
+before the auth/blocklist/forward pipeline sees them. Both
 `/user` and `/api/v3/user` reach the same handler, are subject to the same
 auth, and are subject to the same blocklist (so `POST /api/v3/repos/o/r/git/commits`
 is still rejected).
 
 **Future maintenance note:** if GitHub ever introduces an `/api/v4/` REST
 surface and the gh CLI starts sending `/api/v4/...` to non-github.com hosts,
-add the new prefix to the `STRIP_PREFIXES` array in `src/app.ts`. The
+add the new prefix to `EnterprisePathNormalizer`. The
 GraphQL endpoint (`/graphql`) is independent of this REST versioning and
 needs no rewrite.
 
@@ -210,7 +212,7 @@ Agent / gh CLI
 
 ### Prerequisites
 
-- Node.js 20+
+- The .NET SDK version pinned in `src/global.json`
 - A GitHub PAT (classic with `repo`, `read:org`, `workflow` scopes, or a
   fine-grained PAT with Issues, Pull Requests, Actions, Workflows read/write
   as appropriate)
@@ -218,15 +220,23 @@ Agent / gh CLI
 ### Install
 
 ```sh
-npm install
+dotnet restore src/Credfeto.Template.slnx
 ```
 
 ### Configure
 
-```sh
-cp .env.example .env
-# Edit .env and fill in PROXY_TOKEN and GITHUB_PAT
-```
+Copy `credentials.example.json` to `credentials.json` and fill in your
+`{proxyToken, githubPat}` pairs (see [Credentials file](#credentials-file)).
+
+The proxy reads its settings from environment variables (or command-line
+arguments, or an optional `appsettings-local.json` next to the binary); it
+does not load a `.env` file itself. `.env.example` lists the settings:
+
+| Setting | Meaning |
+| --- | --- |
+| `CREDENTIALS_FILE` | Path to the credentials file (required) |
+| `PORT` | Port to listen on (default `3000`) |
+| `PUBLIC_BASE_SCHEME` | Scheme for rewritten URLs; see below |
 
 #### Public URL scheme (`PUBLIC_BASE_SCHEME`)
 
@@ -253,14 +263,18 @@ sure the reverse proxy sets `X-Forwarded-Proto` (nginx:
 ### Run
 
 ```sh
-npm run dev          # development mode (tsx, no build step)
-npm run build && npm start   # production
+# Development
+CREDENTIALS_FILE=./credentials.json \
+  dotnet run --project src/Credfeto.GitHub.Api.Proxy/Credfeto.GitHub.Api.Proxy.csproj
+
+# Production: publish the Native AOT binary (see "Build and run" below) and run it
+CREDENTIALS_FILE=./credentials.json server-dist/linux-x64/Credfeto.GitHub.Api.Proxy
 ```
 
 ### Test
 
 ```sh
-npm test
+dotnet test src/Credfeto.Template.slnx
 ```
 
 Tests cover:
@@ -282,10 +296,6 @@ listens on `PORT` (default `3000`). The image build runs the binary with
 `--self-test`, which loads its configuration, globalisation, cryptography and
 endpoint wiring without starting the server, and fails if any of those fail.
 The Dockerfile `HEALTHCHECK` runs it with `--health-check` against `/ping`.
-
-> The .NET server is being ported in stages (issue #244). Until the
-> forwarding stage lands, the image answers `/ping` only and does not yet
-> proxy requests to GitHub.
 
 Both the fake proxy token and the real GitHub PAT are passed via a
 **credentials file** — never baked into the image.
@@ -318,7 +328,7 @@ template) with one or more `{proxyToken, githubPat}` pairs:
 > will fail to start with:
 >
 > ```text
-> Failed to read credentials file: … Error: EACCES: permission denied, open '…'
+> Failed to read credentials file: …: Access to the path '…' is denied.
 > ```
 
 ### Build and run
@@ -399,4 +409,5 @@ sets `CREDENTIALS_FILE` so the proxy reads tokens from it; no `PROXY_TOKEN` or
   choose the scheme of the URLs the proxy hands back.
 - The GraphQL inspection is pattern-matching, not a full GraphQL parser. It
   covers all known GitHub git-write mutations. If GitHub adds new git-write
-  mutations in future, the blocklist in `src/blocklist.ts` must be updated.
+  mutations in future, the blocklist in
+  `src/Credfeto.GitHub.Api.Proxy.Policy/GraphQLBlocklist.cs` must be updated.
