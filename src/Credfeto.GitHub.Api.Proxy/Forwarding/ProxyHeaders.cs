@@ -17,9 +17,20 @@ public static class ProxyHeaders
     // HeaderNames has no constant for this one, nor for the X-Forwarded-* headers below.
     private const string PROXY_CONNECTION = "proxy-connection";
 
+    // Connection-level headers belong to each hop and are set by the HTTP stacks. Declared before the sets
+    // below, which are built from it, because static fields are initialised in textual order.
+    private static readonly string[] HopByHopHeaders =
+    [
+        HeaderNames.TransferEncoding,
+        HeaderNames.Connection,
+        HeaderNames.KeepAlive,
+        HeaderNames.Upgrade,
+        PROXY_CONNECTION,
+        HeaderNames.Trailer,
+    ];
+
     // The proxy chooses the upstream host and credentials itself, forces an identity encoding so JSON bodies
-    // can be rewritten, sends its own If-None-Match and never passes on the client's forwarding chain;
-    // connection-level headers belong to each hop and are set by the HTTP stacks.
+    // can be rewritten, sends its own If-None-Match and never passes on the client's forwarding chain.
     private static readonly IReadOnlySet<string> ExcludedRequestHeaders = new HashSet<string>(
         collection:
         [
@@ -31,29 +42,16 @@ public static class ProxyHeaders
             "x-forwarded-proto",
             HeaderNames.AcceptEncoding,
             HeaderNames.ContentLength,
-            HeaderNames.TransferEncoding,
-            HeaderNames.Connection,
-            HeaderNames.KeepAlive,
-            HeaderNames.Upgrade,
-            PROXY_CONNECTION,
             HeaderNames.TE,
-            HeaderNames.Trailer,
             HeaderNames.Expect,
+            .. HopByHopHeaders,
         ],
         comparer: StringComparer.OrdinalIgnoreCase
     );
 
     // Kestrel frames the response to the client itself, so the upstream connection's framing is dropped.
     private static readonly IReadOnlySet<string> HopByHopResponseHeaders = new HashSet<string>(
-        collection:
-        [
-            HeaderNames.TransferEncoding,
-            HeaderNames.Connection,
-            HeaderNames.KeepAlive,
-            HeaderNames.Upgrade,
-            PROXY_CONNECTION,
-            HeaderNames.Trailer,
-        ],
+        collection: HopByHopHeaders,
         comparer: StringComparer.OrdinalIgnoreCase
     );
 
@@ -75,22 +73,23 @@ public static class ProxyHeaders
 
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Collect(HttpRequestMessage request)
     {
-        Dictionary<string, IReadOnlyList<string>> headers = [with(StringComparer.OrdinalIgnoreCase)];
-        AddAll(target: headers, source: request.Headers.NonValidated);
-
-        if (request.Content is not null)
-        {
-            AddAll(target: headers, source: request.Content.Headers.NonValidated);
-        }
-
-        return headers;
+        return Collect(messageHeaders: request.Headers, content: request.Content);
     }
 
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Collect(HttpResponseMessage response)
     {
+        return Collect(messageHeaders: response.Headers, content: response.Content);
+    }
+
+    private static Dictionary<string, IReadOnlyList<string>> Collect(HttpHeaders messageHeaders, HttpContent? content)
+    {
         Dictionary<string, IReadOnlyList<string>> headers = [with(StringComparer.OrdinalIgnoreCase)];
-        AddAll(target: headers, source: response.Headers.NonValidated);
-        AddAll(target: headers, source: response.Content.Headers.NonValidated);
+        AddAll(target: headers, source: messageHeaders.NonValidated);
+
+        if (content is not null)
+        {
+            AddAll(target: headers, source: content.Headers.NonValidated);
+        }
 
         return headers;
     }
