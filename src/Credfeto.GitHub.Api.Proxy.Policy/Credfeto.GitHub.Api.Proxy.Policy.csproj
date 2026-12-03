@@ -40,6 +40,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="GraphQL-Parser" Version="9.5.1" IncludeAssets="compile;runtime" />
+    <PackageReference Include="NonBlocking" Version="2.1.2" IncludeAssets="compile;runtime" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="AsyncFixer" Version="2.1.0" PrivateAssets="All" ExcludeAssets="runtime" />
