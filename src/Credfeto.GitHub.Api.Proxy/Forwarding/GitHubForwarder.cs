@@ -222,7 +222,7 @@ public sealed class GitHubForwarder
         {
             int read;
 
-            while ((read = await ReadUpstreamAsync(context: context, upstream: upstream, chunk: chunk)) > 0)
+            while ((read = await upstream.Body.ReadAsync(buffer: chunk, cancellationToken: context.RequestAborted)) > 0)
             {
                 if (buffered.Length + read > this._limits.MaxRewriteBytes)
                 {
@@ -260,11 +260,6 @@ public sealed class GitHubForwarder
             upstream: upstream,
             rawBody: buffered.GetBuffer().AsMemory(start: 0, length: (int)buffered.Length)
         );
-    }
-
-    private static ValueTask<int> ReadUpstreamAsync(HttpContext context, Upstream upstream, byte[] chunk)
-    {
-        return upstream.Body.ReadAsync(buffer: chunk, cancellationToken: context.RequestAborted);
     }
 
     private Task WriteRewrittenJsonAsync(
@@ -326,11 +321,7 @@ public sealed class GitHubForwarder
             limit: this._limits.MaxRewriteBytes
         );
 
-        ProxyHeaders.Apply(
-            response: context.Response,
-            statusCode: upstream.StatusCode,
-            headers: ProxyHeaders.Rewrite(headers: upstream.Headers, proxyOrigin: exchange.ProxyOrigin)
-        );
+        ApplyRewrittenHeaders(context: context, exchange: exchange, upstream: upstream);
 
         return this.CopyAfterHeadersAsync(context: context, copy: async () =>
         {
@@ -348,11 +339,7 @@ public sealed class GitHubForwarder
 
     private async Task StreamResponseAsync(HttpContext context, Exchange exchange, Upstream upstream)
     {
-        ProxyHeaders.Apply(
-            response: context.Response,
-            statusCode: upstream.StatusCode,
-            headers: ProxyHeaders.Rewrite(headers: upstream.Headers, proxyOrigin: exchange.ProxyOrigin)
-        );
+        ApplyRewrittenHeaders(context: context, exchange: exchange, upstream: upstream);
 
         // A bounded copy of a POST's 5xx body is kept for the diagnostic log; the client still gets all of it.
         await using MemoryStream? capture = IsReportable(exchange: exchange, statusCode: upstream.StatusCode)
@@ -377,6 +364,15 @@ public sealed class GitHubForwarder
                 responseBody: capture.GetBuffer().AsSpan(start: 0, length: (int)capture.Length)
             );
         }
+    }
+
+    private static void ApplyRewrittenHeaders(HttpContext context, Exchange exchange, Upstream upstream)
+    {
+        ProxyHeaders.Apply(
+            response: context.Response,
+            statusCode: upstream.StatusCode,
+            headers: ProxyHeaders.Rewrite(headers: upstream.Headers, proxyOrigin: exchange.ProxyOrigin)
+        );
     }
 
     // Once the status line has gone the client cannot be told about a failure, so the connection is aborted
