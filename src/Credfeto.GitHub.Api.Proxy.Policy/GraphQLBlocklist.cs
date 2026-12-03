@@ -13,8 +13,6 @@ public static partial class GraphQLBlocklist
 
     private const string QUERY_PROPERTY = "query";
 
-    private const int TIMEOUT_MILLISECONDS = 1000;
-
     private static readonly IReadOnlyList<GraphQLBlockRule> Rules =
     [
         GitObjectRule("createCommitOnBranch"),
@@ -101,7 +99,7 @@ public static partial class GraphQLBlocklist
     [GeneratedRegex(
         pattern: @"\bmutation\b",
         options: RegexOptions.ECMAScript,
-        matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
+        matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
     )]
     private static partial Regex MutationKeyword();
 }

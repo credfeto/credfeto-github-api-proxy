@@ -19,8 +19,6 @@ internal static partial class MergePullRequestIdExtractor
 
     private const string BLOCK_STRING_DELIMITER = "\"\"\"";
 
-    private const int TIMEOUT_MILLISECONDS = 1000;
-
     private const RegexOptions OPTIONS = RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture;
 
     // The JavaScript original's \s also matches the byte order mark, which .NET's does not.
@@ -187,7 +185,7 @@ internal static partial class MergePullRequestIdExtractor
     [GeneratedRegex(
         pattern: "mergePullRequest" + WHITESPACE + @"\(",
         options: OPTIONS,
-        matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
+        matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
     )]
     private static partial Regex MergePullRequestCall();
 
@@ -202,7 +200,7 @@ internal static partial class MergePullRequestIdExtractor
             + WHITESPACE
             + @"(?<argument>\$[A-Za-z_][A-Za-z0-9_]*|\{)",
         options: OPTIONS,
-        matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
+        matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
     )]
     private static partial Regex MergePullRequestArgumentStart();
 
@@ -211,7 +209,7 @@ internal static partial class MergePullRequestIdExtractor
     [GeneratedRegex(
         pattern: "^pullRequestId" + WHITESPACE + ":" + WHITESPACE + "\"(?<value>[^\"]*)\"",
         options: OPTIONS,
-        matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
+        matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
     )]
     private static partial Regex PullRequestIdField();
 }

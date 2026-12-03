@@ -11,8 +11,6 @@ public static partial class RestBlocklist
     private const RegexOptions OPTIONS =
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture;
 
-    private const int TIMEOUT_MILLISECONDS = 1000;
-
     private static readonly IReadOnlyList<RestBlockRule> Rules =
     [
         new(Methods: ["POST"], Pattern: GitBlobs(), Reason: "Creating git blobs is a commit-building operation"),
@@ -64,70 +62,70 @@ public static partial class RestBlocklist
     [GeneratedRegex(
         pattern: @"^/repos/[^/]+/[^/]+/git/blobs(?:/|\?|\z)",
         options: OPTIONS,
-        matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
+        matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
     )]
     private static partial Regex GitBlobs();
 
     [GeneratedRegex(
         pattern: @"^/repos/[^/]+/[^/]+/git/trees(?:/|\?|\z)",
         options: OPTIONS,
-        matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
+        matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
     )]
     private static partial Regex GitTrees();
 
     [GeneratedRegex(
         pattern: @"^/repos/[^/]+/[^/]+/git/commits(?:/|\?|\z)",
         options: OPTIONS,
-        matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
+        matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
     )]
     private static partial Regex GitCommits();
 
     [GeneratedRegex(
         pattern: @"^/repos/[^/]+/[^/]+/git/refs(?:/|\?|\z)",
         options: OPTIONS,
-        matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
+        matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
     )]
     private static partial Regex GitRefs();
 
     [GeneratedRegex(
         pattern: @"^/repos/[^/]+/[^/]+/contents/.+",
         options: OPTIONS,
-        matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
+        matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
     )]
     private static partial Regex Contents();
 
     [GeneratedRegex(
         pattern: @"/git-receive-pack(?:\?|\z)",
         options: OPTIONS,
-        matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
+        matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
     )]
     private static partial Regex GitReceivePack();
 
     [GeneratedRegex(
         pattern: @"/info/refs.*service=git-receive-pack",
         options: OPTIONS,
-        matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
+        matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
     )]
     private static partial Regex ReceivePackAdvertisement();
 
     [GeneratedRegex(
         pattern: @"^/repos/[^/]+/[^/]+/merges(?:/|\?|\z)",
         options: OPTIONS,
-        matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
+        matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
     )]
     private static partial Regex Merges();
 
     [GeneratedRegex(
         pattern: @"^/repos/[^/]+/[^/]+/merge-upstream(?:/|\?|\z)",
         options: OPTIONS,
-        matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
+        matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
     )]
     private static partial Regex MergeUpstream();
 
     [GeneratedRegex(
         pattern: @"^/repos/[^/]+/[^/]+/pulls/[^/]+/update-branch(?:/|\?|\z)",
         options: OPTIONS,
-        matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
+        matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
     )]
     private static partial Regex UpdateBranch();
 }
