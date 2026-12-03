@@ -87,11 +87,9 @@ public sealed partial class ProxyRequestHandler
             return null;
         }
 
-        string? operation = body.Operation;
-
         await this.AuthorizeAndForwardAsync(context: context, target: target, body: body);
 
-        return operation;
+        return body.Operation;
     }
 
     private async Task AuthorizeAndForwardAsync(HttpContext context, RequestTarget target, ParsedBody body)
