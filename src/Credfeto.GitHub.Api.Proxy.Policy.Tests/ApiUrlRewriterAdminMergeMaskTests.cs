@@ -16,6 +16,8 @@ public sealed class ApiUrlRewriterAdminMergeMaskTests : TestBase
     private const string ADMIN_MERGE_QUERY =
         "query { repository(owner:\"a\",name:\"b\"){ pullRequest(number:1){ viewerCanMergeAsAdmin } } }";
 
+    private const string OTHER_QUERY = "query { viewer { login } }";
+
     private const string ALIASED_PULL_REQUEST = "{\"data\":{\"repository\":{\"pullRequest\":{\"x\":true}}}}";
 
     private const string MASKED_ALIASED_PULL_REQUEST = "{\"data\":{\"repository\":{\"pullRequest\":{\"x\":false}}}}";
@@ -165,6 +167,20 @@ public sealed class ApiUrlRewriterAdminMergeMaskTests : TestBase
             expected: MASKED_ALIASED_PULL_REQUEST,
             actual: Rewrite(json: ALIASED_PULL_REQUEST, graphQLQuery: graphQLQuery)
         );
+    }
+
+    [Fact]
+    public void LeavesABodyAloneWhenNeitherTheQueryNorTheBodyNamesTheField()
+    {
+        AssertBodyReturnedUnchanged(json: "{\"x\":true}", graphQLQuery: OTHER_QUERY);
+    }
+
+    [Theory]
+    [InlineData("{\"viewerCanMergeAsAdmin\":true}", "{\"viewerCanMergeAsAdmin\":false}")]
+    [InlineData("{\"viewerCanMergeAs\\u0041dmin\":true}", "{\"viewerCanMergeAs\\u0041dmin\":false}")]
+    public static void MasksTheFieldWhenTheQueryDoesNotNameIt(string json, string expected)
+    {
+        Assert.Equal(expected: expected, actual: Rewrite(json: json, graphQLQuery: OTHER_QUERY));
     }
 
     [Theory]
