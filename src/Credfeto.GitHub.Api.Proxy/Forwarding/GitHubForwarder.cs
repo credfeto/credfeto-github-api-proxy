@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
+using System.Net.Mime;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -22,12 +23,6 @@ namespace Credfeto.GitHub.Api.Proxy.Forwarding;
 // release assets, is streamed so an arbitrarily large body is never held in memory.
 public sealed class GitHubForwarder
 {
-    private const string HEAD_METHOD = "HEAD";
-
-    private const string POST_METHOD = "POST";
-
-    private const int NOT_MODIFIED = StatusCodes.Status304NotModified;
-
     private static readonly UriCreationOptions SendExactly = new()
     {
         DangerousDisablePathAndQueryCanonicalization = true,
@@ -199,7 +194,7 @@ public sealed class GitHubForwarder
 
     private Task WriteResponseAsync(HttpContext context, Exchange exchange, Upstream upstream)
     {
-        if (upstream.StatusCode == NOT_MODIFIED && exchange.ETagEntry is not null)
+        if (upstream.StatusCode == StatusCodes.Status304NotModified && exchange.ETagEntry is not null)
         {
             // The 304's headers (an updated rate limit, for example) replace the stored ones; the stored ones were
             // rewritten when they were cached, so only the fresh ones need rewriting.
@@ -214,7 +209,7 @@ public sealed class GitHubForwarder
         }
 
         // A HEAD response never carries a body, so buffering one would replace GitHub's Content-Length with 0.
-        return IsJsonResponse(upstream.Headers) && !IsMethod(method: exchange.Method, expected: HEAD_METHOD)
+        return IsJsonResponse(upstream.Headers) && !HttpMethods.IsHead(exchange.Method)
             ? this.WriteJsonResponseAsync(context: context, exchange: exchange, upstream: upstream)
             : this.StreamResponseAsync(context: context, exchange: exchange, upstream: upstream);
     }
@@ -510,18 +505,12 @@ public sealed class GitHubForwarder
 
     private static bool IsReportable(Exchange exchange, int statusCode)
     {
-        return statusCode >= StatusCodes.Status500InternalServerError
-            && IsMethod(method: exchange.Method, expected: POST_METHOD);
+        return statusCode >= StatusCodes.Status500InternalServerError && HttpMethods.IsPost(exchange.Method);
     }
 
     private static bool IsSuccess(int statusCode)
     {
         return statusCode is >= StatusCodes.Status200OK and < StatusCodes.Status300MultipleChoices;
-    }
-
-    private static bool IsMethod(string method, string expected)
-    {
-        return StringComparer.OrdinalIgnoreCase.Equals(x: method, y: expected);
     }
 
     private static bool IsJsonResponse(IReadOnlyDictionary<string, IReadOnlyList<string>> headers)
@@ -530,7 +519,7 @@ public sealed class GitHubForwarder
 
         return contentType is not null
             && (
-                contentType.Contains(value: "application/json", comparisonType: StringComparison.Ordinal)
+                contentType.Contains(value: MediaTypeNames.Application.Json, comparisonType: StringComparison.Ordinal)
                 || contentType.Contains(value: "application/graphql", comparisonType: StringComparison.Ordinal)
             );
     }
