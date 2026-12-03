@@ -3,6 +3,7 @@ using System.Buffers;
 using System.Collections.Generic;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Net.Http.Headers;
 
 namespace Credfeto.GitHub.Api.Proxy.Forwarding;
 
@@ -10,8 +11,6 @@ namespace Credfeto.GitHub.Api.Proxy.Forwarding;
 // with the full request and response so a recurrence leaves enough evidence to find the cause.
 public static class UpstreamDiagnostics
 {
-    private const string AUTHORIZATION_HEADER = "authorization";
-
     private const string REDACTED = "[REDACTED]";
 
     public static string Describe(
@@ -67,7 +66,7 @@ public static class UpstreamDiagnostics
 
         foreach ((string name, IReadOnlyList<string> values) in headers)
         {
-            if (redactAuthorization && StringComparer.OrdinalIgnoreCase.Equals(x: name, y: AUTHORIZATION_HEADER))
+            if (redactAuthorization && StringComparer.OrdinalIgnoreCase.Equals(x: name, y: HeaderNames.Authorization))
             {
                 writer.WriteString(propertyName: name, value: REDACTED);
             }

@@ -6,6 +6,7 @@ using System.Net.Http.Headers;
 using Credfeto.GitHub.Api.Proxy.Policy;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Primitives;
+using Microsoft.Net.Http.Headers;
 
 namespace Credfeto.GitHub.Api.Proxy.Forwarding;
 
@@ -13,35 +14,46 @@ public static class ProxyHeaders
 {
     public const string ETAG = "etag";
 
+    // HeaderNames has no constant for this one, nor for the X-Forwarded-* headers below.
+    private const string PROXY_CONNECTION = "proxy-connection";
+
     // The proxy chooses the upstream host and credentials itself, forces an identity encoding so JSON bodies
     // can be rewritten, sends its own If-None-Match and never passes on the client's forwarding chain;
     // connection-level headers belong to each hop and are set by the HTTP stacks.
     private static readonly IReadOnlySet<string> ExcludedRequestHeaders = new HashSet<string>(
         collection:
         [
-            "host",
-            "authorization",
-            "if-none-match",
+            HeaderNames.Host,
+            HeaderNames.Authorization,
+            HeaderNames.IfNoneMatch,
             "x-forwarded-for",
             "x-forwarded-host",
             "x-forwarded-proto",
-            "accept-encoding",
-            "content-length",
-            "transfer-encoding",
-            "connection",
-            "keep-alive",
-            "upgrade",
-            "proxy-connection",
-            "te",
-            "trailer",
-            "expect",
+            HeaderNames.AcceptEncoding,
+            HeaderNames.ContentLength,
+            HeaderNames.TransferEncoding,
+            HeaderNames.Connection,
+            HeaderNames.KeepAlive,
+            HeaderNames.Upgrade,
+            PROXY_CONNECTION,
+            HeaderNames.TE,
+            HeaderNames.Trailer,
+            HeaderNames.Expect,
         ],
         comparer: StringComparer.OrdinalIgnoreCase
     );
 
     // Kestrel frames the response to the client itself, so the upstream connection's framing is dropped.
     private static readonly IReadOnlySet<string> HopByHopResponseHeaders = new HashSet<string>(
-        collection: ["transfer-encoding", "connection", "keep-alive", "upgrade", "proxy-connection", "trailer"],
+        collection:
+        [
+            HeaderNames.TransferEncoding,
+            HeaderNames.Connection,
+            HeaderNames.KeepAlive,
+            HeaderNames.Upgrade,
+            PROXY_CONNECTION,
+            HeaderNames.Trailer,
+        ],
         comparer: StringComparer.OrdinalIgnoreCase
     );
 
