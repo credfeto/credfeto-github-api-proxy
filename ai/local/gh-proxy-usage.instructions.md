@@ -30,4 +30,4 @@ This makes the head ref unambiguous and allows `gh` to look up the correct `head
 
 ## Background
 
-The proxy automatically injects `headRepositoryId = repositoryId` when `headRepositoryId` is absent from a `createPullRequest` mutation input (see `src/transform.ts`).  This corrects the "Head repository can't be blank" error but cannot fix an incorrect `headRefName` — only the `--head` flag can supply the correct branch name.
+The proxy automatically injects `headRepositoryId = repositoryId` when `headRepositoryId` is absent from a `createPullRequest` mutation input (see `src/Credfeto.GitHub.Api.Proxy.Policy/CreatePullRequestTransform.cs`).  This corrects the "Head repository can't be blank" error but cannot fix an incorrect `headRefName` — only the `--head` flag can supply the correct branch name.
