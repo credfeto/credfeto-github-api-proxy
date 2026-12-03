@@ -158,7 +158,6 @@ public sealed class GitHubForwarder
     private async Task SendAsync(HttpContext context, Exchange exchange, HttpRequestMessage upstreamRequest)
     {
         HttpResponseMessage upstreamResponse;
-        Stream upstreamBody;
 
         try
         {
@@ -166,7 +165,6 @@ public sealed class GitHubForwarder
                 request: upstreamRequest,
                 cancellationToken: context.RequestAborted
             );
-            upstreamBody = await upstreamResponse.Content.ReadAsStreamAsync(context.RequestAborted);
         }
         catch (Exception exception) when (IsUpstreamFailure(exception))
         {
@@ -175,8 +173,22 @@ public sealed class GitHubForwarder
             return;
         }
 
+        // Owned from here on, so it is disposed however opening or relaying its body ends.
         using (upstreamResponse)
         {
+            Stream upstreamBody;
+
+            try
+            {
+                upstreamBody = await upstreamResponse.Content.ReadAsStreamAsync(context.RequestAborted);
+            }
+            catch (Exception exception) when (IsUpstreamFailure(exception))
+            {
+                await this.WriteBadGatewayAsync(context: context, exception: exception);
+
+                return;
+            }
+
             await using (upstreamBody)
             {
                 Upstream upstream = new(
