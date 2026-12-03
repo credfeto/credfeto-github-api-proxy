@@ -79,7 +79,7 @@ public static partial class GraphQLBlocklist
             : [.. candidates.Where(rootFields.Contains)];
     }
 
-    private static string? GetQuery(in JsonElement body)
+    internal static string? GetQuery(in JsonElement body)
     {
         return
             body.ValueKind == JsonValueKind.Object
