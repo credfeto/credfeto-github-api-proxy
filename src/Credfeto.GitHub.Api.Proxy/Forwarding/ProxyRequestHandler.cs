@@ -75,7 +75,12 @@ public sealed partial class ProxyRequestHandler
     {
         if (IsHealthCheck(method: context.Request.Method, path: target.Path))
         {
-            await WriteJsonAsync(context: context, statusCode: StatusCodes.Status200OK, value: Healthy);
+            await JsonResponseWriter.WriteAsync(
+                context: context,
+                statusCode: StatusCodes.Status200OK,
+                value: Healthy,
+                jsonTypeInfo: AppJsonContext.Default.HealthResponse
+            );
 
             return null;
         }
@@ -290,7 +295,7 @@ public sealed partial class ProxyRequestHandler
         try
         {
             using MemoryStream buffer = new();
-            byte[] chunk = new byte[81920];
+            byte[] chunk = new byte[StreamBuffers.COPY_BUFFER_BYTES];
             int read;
 
             while (
@@ -423,34 +428,21 @@ public sealed partial class ProxyRequestHandler
 
     private static Task WriteMessageAsync(HttpContext context, int statusCode, string message)
     {
-        context.Response.StatusCode = statusCode;
-
-        return context.Response.WriteAsJsonAsync(
+        return JsonResponseWriter.WriteAsync(
+            context: context,
+            statusCode: statusCode,
             value: new MessageResponse(message),
-            jsonTypeInfo: AppJsonContext.Default.MessageResponse,
-            cancellationToken: context.RequestAborted
+            jsonTypeInfo: AppJsonContext.Default.MessageResponse
         );
     }
 
     private static Task WriteBlockedAsync(HttpContext context, string? reason, string? method, string? path)
     {
-        context.Response.StatusCode = StatusCodes.Status403Forbidden;
-
-        return context.Response.WriteAsJsonAsync(
+        return JsonResponseWriter.WriteAsync(
+            context: context,
+            statusCode: StatusCodes.Status403Forbidden,
             value: new BlockedResponse(Message: BLOCKED_MESSAGE, Reason: reason, Method: method, Path: path),
-            jsonTypeInfo: AppJsonContext.Default.BlockedResponse,
-            cancellationToken: context.RequestAborted
-        );
-    }
-
-    private static Task WriteJsonAsync(HttpContext context, int statusCode, HealthResponse value)
-    {
-        context.Response.StatusCode = statusCode;
-
-        return context.Response.WriteAsJsonAsync(
-            value: value,
-            jsonTypeInfo: AppJsonContext.Default.HealthResponse,
-            cancellationToken: context.RequestAborted
+            jsonTypeInfo: AppJsonContext.Default.BlockedResponse
         );
     }
 
