@@ -121,30 +121,20 @@ public static partial class ApiUrlRewriter
 
     private static bool IsMaskKey(in Utf8JsonReader reader, IReadOnlySet<string> maskKeys)
     {
-        try
+        foreach (string key in maskKeys)
         {
-            foreach (string key in maskKeys)
+            if (JsonBodySplice.NameEquals(reader: in reader, name: key))
             {
-                if (reader.ValueTextEquals(key))
-                {
-                    return true;
-                }
+                return true;
             }
+        }
 
-            return false;
-        }
-        catch (InvalidOperationException)
-        {
-            // Thrown when the name holds a lone UTF-16 surrogate escape, which can never match an ASCII GraphQL name.
-            return false;
-        }
+        return false;
     }
 
     private static JsonBodySplice.Edit CreateReplacement(in Utf8JsonReader reader, byte[] utf8Json)
     {
-        int start = (int)reader.TokenStartIndex;
-
-        return new(Start: start, Length: (int)reader.BytesConsumed - start, Utf8Json: utf8Json);
+        return JsonBodySplice.ReplaceFrom(start: (int)reader.TokenStartIndex, reader: in reader, utf8Json: utf8Json);
     }
 
     private static void AddUrlReplacement(
