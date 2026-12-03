@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Net.Http;
 using System.Net.Mime;
 using System.Text;
@@ -64,7 +63,7 @@ public sealed class MergeStateLookup
 
             return null;
         }
-        catch (Exception exception) when (exception is HttpRequestException or IOException)
+        catch (Exception exception) when (GitHubForwarder.IsUpstreamFailure(exception))
         {
             this._logger.MergeLookupFailed(exception.Message);
 
