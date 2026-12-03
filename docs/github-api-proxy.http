@@ -5,7 +5,7 @@
 #
 # Prerequisites:
 #   1. Copy credentials.example.json to credentials.json and fill in values.
-#   2. Start the proxy: npm start
+#   2. Start the proxy (see README.md "Run"), with CREDENTIALS_FILE pointing at credentials.json.
 #   3. Set @proxyToken to the proxyToken value from credentials.json.
 
 @proxyHost = http://localhost:3000
