@@ -13,6 +13,7 @@ using Credfeto.GitHub.Api.Proxy.Policy;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Logging;
+using Microsoft.Net.Http.Headers;
 
 namespace Credfeto.GitHub.Api.Proxy.Forwarding;
 
@@ -142,16 +143,19 @@ public sealed class GitHubForwarder
 
         ProxyHeaders.CopyRequestHeaders(source: context.Request.Headers, destination: message);
 
-        message.Headers.TryAddWithoutValidation(name: "Authorization", value: request.Credential.UpstreamAuthorization);
+        message.Headers.TryAddWithoutValidation(
+            name: HeaderNames.Authorization,
+            value: request.Credential.UpstreamAuthorization
+        );
 
-        if (!message.Headers.Contains("User-Agent"))
+        if (!message.Headers.Contains(HeaderNames.UserAgent))
         {
-            message.Headers.TryAddWithoutValidation(name: "User-Agent", value: UpstreamHosts.USER_AGENT);
+            message.Headers.TryAddWithoutValidation(name: HeaderNames.UserAgent, value: UpstreamHosts.USER_AGENT);
         }
 
         if (exchange.ETagEntry is not null)
         {
-            message.Headers.TryAddWithoutValidation(name: "If-None-Match", value: exchange.ETagEntry.ETag);
+            message.Headers.TryAddWithoutValidation(name: HeaderNames.IfNoneMatch, value: exchange.ETagEntry.ETag);
         }
 
         return message;
@@ -522,7 +526,7 @@ public sealed class GitHubForwarder
 
     private static bool IsJsonResponse(IReadOnlyDictionary<string, IReadOnlyList<string>> headers)
     {
-        string? contentType = ProxyHeaders.SingleValue(headers: headers, name: "content-type");
+        string? contentType = ProxyHeaders.SingleValue(headers: headers, name: HeaderNames.ContentType);
 
         return contentType is not null
             && (
