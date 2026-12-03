@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 
@@ -33,9 +32,6 @@ public static class MetaResponseTransform
         ",\"" + INSTALLED_VERSION_PROPERTY + "\":\"" + SYNTHETIC_INSTALLED_VERSION + "\""
     );
 
-    // The original parser imposes no practical nesting limit; this reader never recurses, so none is needed here.
-    private static readonly JsonReaderOptions ReaderOptions = new() { MaxDepth = int.MaxValue };
-
     // Matches on the path alone, ignoring any query string, as the original did.
     public static bool AppliesTo(string method, string pathAndQuery)
     {
@@ -51,7 +47,7 @@ public static class MetaResponseTransform
     {
         try
         {
-            return Splice(body: body, edit: FindEdit(body.Span));
+            return FindEdit(body.Span) is { } edit ? JsonBodySplice.Apply(body: body, edits: [edit]) : body;
         }
         catch (JsonException)
         {
@@ -59,16 +55,16 @@ public static class MetaResponseTransform
         }
     }
 
-    private static BodyEdit? FindEdit(ReadOnlySpan<byte> json)
+    private static JsonBodySplice.Edit? FindEdit(ReadOnlySpan<byte> json)
     {
-        Utf8JsonReader reader = new(jsonData: json, options: ReaderOptions);
+        Utf8JsonReader reader = new(jsonData: json, options: JsonBodySplice.ReaderOptions);
 
         if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
         {
             return null;
         }
 
-        BodyEdit? edit = ReadRootObject(ref reader);
+        JsonBodySplice.Edit? edit = ReadRootObject(ref reader);
 
         // Reading past the root object throws if anything but whitespace follows it, so invalid JSON is passed
         // through as is; with only one value allowed, this read can never return another token.
@@ -77,13 +73,13 @@ public static class MetaResponseTransform
         return edit;
     }
 
-    private static BodyEdit? ReadRootObject(ref Utf8JsonReader reader)
+    private static JsonBodySplice.Edit? ReadRootObject(ref Utf8JsonReader reader)
     {
         bool hasProperties = false;
         bool hasInstalledVersion = false;
 
         // Duplicate keys resolve to their last occurrence, so only the last installed_version decides the outcome.
-        BodyEdit? replacement = null;
+        JsonBodySplice.Edit? replacement = null;
 
         while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
         {
@@ -100,7 +96,7 @@ public static class MetaResponseTransform
                 hasInstalledVersion = true;
                 replacement = isNonEmptyString
                     ? null
-                    : new BodyEdit(
+                    : new JsonBodySplice.Edit(
                         Start: valueStart,
                         Length: (int)reader.BytesConsumed - valueStart,
                         Utf8Json: InstalledVersionValueUtf8
@@ -113,7 +109,7 @@ public static class MetaResponseTransform
             return replacement;
         }
 
-        return new BodyEdit(
+        return new JsonBodySplice.Edit(
             Start: (int)reader.TokenStartIndex,
             Length: 0,
             Utf8Json: hasProperties ? AdditionalInstalledVersionPropertyUtf8 : InstalledVersionPropertyUtf8
@@ -132,24 +128,4 @@ public static class MetaResponseTransform
             return false;
         }
     }
-
-    private static ReadOnlyMemory<byte> Splice(ReadOnlyMemory<byte> body, BodyEdit? edit)
-    {
-        if (edit is not { } change)
-        {
-            return body;
-        }
-
-        ReadOnlySpan<byte> original = body.Span;
-        byte[] result = new byte[original.Length - change.Length + change.Utf8Json.Length];
-
-        original[..change.Start].CopyTo(result);
-        change.Utf8Json.CopyTo(result.AsSpan(change.Start));
-        original[(change.Start + change.Length)..].CopyTo(result.AsSpan(change.Start + change.Utf8Json.Length));
-
-        return result;
-    }
-
-    [DebuggerDisplay("Start={Start}, Length={Length}")]
-    private readonly record struct BodyEdit(int Start, int Length, byte[] Utf8Json);
 }
