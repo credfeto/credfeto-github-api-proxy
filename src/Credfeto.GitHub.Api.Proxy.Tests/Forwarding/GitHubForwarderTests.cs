@@ -448,6 +448,28 @@ public sealed class GitHubForwarderTests : TestBase
     }
 
     [Fact]
+    public async Task DisposesTheResponseWhenItsBodyCannotBeOpenedAsync()
+    {
+        using UnopenableContent content = new();
+        using FakeUpstreamHandler handler = new(
+            (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content })
+        );
+        await using MemoryStream responseBody = new();
+        DefaultHttpContext context = CreateContext(method: "GET", responseBody: responseBody);
+
+        await this.ForwardAsync(
+            handler: handler,
+            context: context,
+            request: Get(REPO_PATH),
+            limits: ForwardingLimits.Default
+        );
+
+        AssertBadGateway(context: context, responseBody: responseBody);
+        Assert.Equal(expected: EVENT_UPSTREAM_ERROR, actual: Assert.Single(this._logger.EventIds));
+        Assert.True(condition: content.Disposed, userMessage: "Upstream response should be disposed");
+    }
+
+    [Fact]
     public async Task AbortsTheConnectionWhenAStreamedBodyFailsAfterTheHeadersAsync()
     {
         using FakeUpstreamHandler handler = new(static (_, _) => Task.FromResult(FailingResponse(mediaType: null)));
