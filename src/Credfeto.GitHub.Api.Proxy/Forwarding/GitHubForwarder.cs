@@ -25,8 +25,6 @@ public sealed class GitHubForwarder
 
     private const string POST_METHOD = "POST";
 
-    private const int COPY_BUFFER_BYTES = 81920;
-
     private const int NOT_MODIFIED = StatusCodes.Status304NotModified;
 
     private static readonly UriCreationOptions SendExactly = new()
@@ -65,7 +63,11 @@ public sealed class GitHubForwarder
 
         if (string.IsNullOrEmpty(requestHost))
         {
-            await WriteJsonAsync(context: context, statusCode: StatusCodes.Status400BadRequest, message: MissingHost);
+            await WriteMessageAsync(
+                context: context,
+                statusCode: StatusCodes.Status400BadRequest,
+                message: MissingHost
+            );
 
             return;
         }
@@ -216,7 +218,7 @@ public sealed class GitHubForwarder
     private async Task WriteJsonResponseAsync(HttpContext context, Exchange exchange, Upstream upstream)
     {
         using MemoryStream buffered = new();
-        byte[] chunk = ArrayPool<byte>.Shared.Rent(COPY_BUFFER_BYTES);
+        byte[] chunk = ArrayPool<byte>.Shared.Rent(StreamBuffers.COPY_BUFFER_BYTES);
 
         try
         {
@@ -402,7 +404,7 @@ public sealed class GitHubForwarder
         CancellationToken cancellationToken
     )
     {
-        byte[] buffer = ArrayPool<byte>.Shared.Rent(COPY_BUFFER_BYTES);
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(StreamBuffers.COPY_BUFFER_BYTES);
 
         try
         {
@@ -472,7 +474,7 @@ public sealed class GitHubForwarder
     {
         this._logger.UpstreamError(exception.Message);
 
-        return WriteJsonAsync(context: context, statusCode: StatusCodes.Status502BadGateway, message: BadGateway);
+        return WriteMessageAsync(context: context, statusCode: StatusCodes.Status502BadGateway, message: BadGateway);
     }
 
     private static async Task WriteBufferedAsync(
@@ -487,14 +489,13 @@ public sealed class GitHubForwarder
         await context.Response.Body.WriteAsync(buffer: response.Body, cancellationToken: context.RequestAborted);
     }
 
-    private static Task WriteJsonAsync(HttpContext context, int statusCode, MessageResponse message)
+    private static Task WriteMessageAsync(HttpContext context, int statusCode, MessageResponse message)
     {
-        context.Response.StatusCode = statusCode;
-
-        return context.Response.WriteAsJsonAsync(
+        return JsonResponseWriter.WriteAsync(
+            context: context,
+            statusCode: statusCode,
             value: message,
-            jsonTypeInfo: AppJsonContext.Default.MessageResponse,
-            cancellationToken: context.RequestAborted
+            jsonTypeInfo: AppJsonContext.Default.MessageResponse
         );
     }
 
