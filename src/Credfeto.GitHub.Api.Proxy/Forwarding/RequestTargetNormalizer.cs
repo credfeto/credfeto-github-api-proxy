@@ -10,7 +10,7 @@ namespace Credfeto.GitHub.Api.Proxy.Forwarding;
 // checked and sent upstream, so the checks and GitHub can never see different paths.
 public static class RequestTargetNormalizer
 {
-    private const string CANONICAL_ORIGIN = "https://" + UpstreamHosts.API_HOST;
+    private const string CANONICAL_ORIGIN = "https://" + GitHubUpstream.API_HOST;
 
     private const string ROOT_PATH = "/";
 
