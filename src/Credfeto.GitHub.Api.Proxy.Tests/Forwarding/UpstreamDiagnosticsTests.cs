@@ -40,6 +40,35 @@ public sealed class UpstreamDiagnosticsTests : TestBase
     }
 
     [Fact]
+    public static void RedactsEveryCredentialOrSessionHeader()
+    {
+        Dictionary<string, IReadOnlyList<string>> requestHeaders = new(StringComparer.Ordinal)
+        {
+            ["proxy-authorization"] = [SECRET],
+            ["Cookie"] = ["session=abc", "user=alice"],
+        };
+        Dictionary<string, IReadOnlyList<string>> responseHeaders = new(StringComparer.Ordinal)
+        {
+            ["Set-Cookie"] = ["session=def"],
+        };
+
+        string description = UpstreamDiagnostics.Describe(
+            method: "POST",
+            path: "/graphql",
+            requestHeaders: requestHeaders,
+            requestBody: null,
+            statusCode: 500,
+            responseHeaders: responseHeaders,
+            responseBody: []
+        );
+
+        Assert.Equal(
+            expected: """{"request":{"method":"POST","path":"/graphql","headers":{"proxy-authorization":"[REDACTED]","Cookie":"[REDACTED]"}},"response":{"statusCode":500,"headers":{"Set-Cookie":"[REDACTED]"},"body":""}}""",
+            actual: description
+        );
+    }
+
+    [Fact]
     public static void OmitsAMissingRequestBody()
     {
         IReadOnlyDictionary<string, IReadOnlyList<string>> noHeaders = new Dictionary<string, IReadOnlyList<string>>(

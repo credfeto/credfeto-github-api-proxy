@@ -374,9 +374,20 @@ public sealed class GitHubForwarderTests : TestBase
         Assert.Equal(expected: StatusCodes.Status500InternalServerError, actual: context.Response.StatusCode);
         Assert.Equal(expected: errorBody, actual: ReadBody(responseBody));
         Assert.Equal(expected: EVENT_UPSTREAM_5XX, actual: Assert.Single(this._logger.EventIds));
+        string message = Assert.Single(this._logger.Entries).Message;
         Assert.DoesNotContain(
             expectedSubstring: "Something",
-            actualString: Assert.Single(this._logger.Entries).Message,
+            actualString: message,
+            comparisonType: StringComparison.Ordinal
+        );
+        Assert.DoesNotContain(
+            expectedSubstring: "addStar",
+            actualString: message,
+            comparisonType: StringComparison.Ordinal
+        );
+        Assert.Contains(
+            expectedSubstring: "\\u003Ctruncated: 32 bytes\\u003E",
+            actualString: message,
             comparisonType: StringComparison.Ordinal
         );
     }

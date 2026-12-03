@@ -8,10 +8,22 @@ using Microsoft.Net.Http.Headers;
 namespace Credfeto.GitHub.Api.Proxy.Forwarding;
 
 // A POST that GitHub answers with a 5xx (issue #53: createPullRequest failing with an opaque 500) is logged
-// with the full request and response so a recurrence leaves enough evidence to find the cause.
+// with the request and response so a recurrence leaves enough evidence to find the cause. Headers that carry
+// credentials or session state are redacted in both directions.
 public static class UpstreamDiagnostics
 {
     private const string REDACTED = "[REDACTED]";
+
+    private static readonly IReadOnlySet<string> SensitiveHeaders = new HashSet<string>(
+        collection:
+        [
+            HeaderNames.Authorization,
+            HeaderNames.ProxyAuthorization,
+            HeaderNames.Cookie,
+            HeaderNames.SetCookie,
+        ],
+        comparer: StringComparer.OrdinalIgnoreCase
+    );
 
     public static string Describe(
         string method,
@@ -32,13 +44,13 @@ public static class UpstreamDiagnostics
             writer.WriteStartObject("request");
             writer.WriteString(propertyName: "method", value: method);
             writer.WriteString(propertyName: "path", value: path);
-            WriteHeaders(writer: writer, headers: requestHeaders, redactAuthorization: true);
+            WriteHeaders(writer: writer, headers: requestHeaders);
             WriteOptionalString(writer: writer, propertyName: "body", value: requestBody);
             writer.WriteEndObject();
 
             writer.WriteStartObject("response");
             writer.WriteNumber(propertyName: "statusCode", value: statusCode);
-            WriteHeaders(writer: writer, headers: responseHeaders, redactAuthorization: false);
+            WriteHeaders(writer: writer, headers: responseHeaders);
             writer.WriteString(propertyName: "body", value: Encoding.UTF8.GetString(responseBody));
             writer.WriteEndObject();
 
@@ -56,17 +68,13 @@ public static class UpstreamDiagnostics
         }
     }
 
-    private static void WriteHeaders(
-        Utf8JsonWriter writer,
-        IReadOnlyDictionary<string, IReadOnlyList<string>> headers,
-        bool redactAuthorization
-    )
+    private static void WriteHeaders(Utf8JsonWriter writer, IReadOnlyDictionary<string, IReadOnlyList<string>> headers)
     {
         writer.WriteStartObject("headers");
 
         foreach ((string name, IReadOnlyList<string> values) in headers)
         {
-            if (redactAuthorization && StringComparer.OrdinalIgnoreCase.Equals(x: name, y: HeaderNames.Authorization))
+            if (SensitiveHeaders.Contains(name))
             {
                 writer.WriteString(propertyName: name, value: REDACTED);
             }
