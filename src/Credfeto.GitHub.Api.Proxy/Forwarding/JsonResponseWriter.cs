@@ -1,5 +1,7 @@
 using System.Text.Json.Serialization.Metadata;
 using System.Threading.Tasks;
+using Credfeto.GitHub.Api.Proxy.Json;
+using Credfeto.GitHub.Api.Proxy.Models;
 using Microsoft.AspNetCore.Http;
 
 namespace Credfeto.GitHub.Api.Proxy.Forwarding;
@@ -14,6 +16,16 @@ internal static class JsonResponseWriter
             value: value,
             jsonTypeInfo: jsonTypeInfo,
             cancellationToken: context.RequestAborted
+        );
+    }
+
+    public static Task WriteMessageAsync(HttpContext context, int statusCode, MessageResponse message)
+    {
+        return WriteAsync(
+            context: context,
+            statusCode: statusCode,
+            value: message,
+            jsonTypeInfo: AppJsonContext.Default.MessageResponse
         );
     }
 }
