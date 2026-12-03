@@ -25,8 +25,6 @@ public sealed partial class ProxyRequestHandler
 
     private const string HEALTH_PATH = "/health";
 
-    private const string QUERY_PROPERTY = "query";
-
     private const string BLOCKED_MESSAGE = "Operation blocked by proxy policy";
 
     private static readonly HealthResponse Healthy = new("ok");
@@ -271,7 +269,7 @@ public sealed partial class ProxyRequestHandler
             Bytes: bytes,
             HasBody: true,
             Json: element,
-            GraphQLQuery: isGraphQLPost ? GetGraphQLQuery(element) : null
+            GraphQLQuery: isGraphQLPost ? GraphQLBlocklist.GetQuery(element) : null
         );
     }
 
@@ -327,16 +325,6 @@ public sealed partial class ProxyRequestHandler
         {
             return null;
         }
-    }
-
-    private static string? GetGraphQLQuery(in JsonElement body)
-    {
-        return
-            body.ValueKind == JsonValueKind.Object
-            && body.TryGetProperty(propertyName: QUERY_PROPERTY, out JsonElement query)
-            && query.ValueKind == JsonValueKind.String
-            ? query.GetString()
-            : null;
     }
 
     private static string? DescribeOperation(string? graphQLQuery)
