@@ -17,8 +17,9 @@ using Microsoft.Extensions.Logging;
 
 namespace Credfeto.GitHub.Api.Proxy.Forwarding;
 
-// Every request runs the same pipeline as the Node server: normalise the target, answer the health check,
-// read the body, authenticate, apply the REST and GraphQL blocklists and merge gates, then forward.
+// Every request runs the same pipeline as the Node server, except that the caller is authenticated before the
+// body is read: normalise the target, answer the health check, authenticate, read the body, apply the REST and
+// GraphQL blocklists and merge gates, then forward.
 public sealed partial class ProxyRequestHandler
 {
     private const string GRAPHQL_PATH = "/graphql";
@@ -80,26 +81,14 @@ public sealed partial class ProxyRequestHandler
             return null;
         }
 
-        ParsedBody? body = await this.ReadBodyAsync(context: context, target: target);
-
-        if (body is null)
-        {
-            return null;
-        }
-
-        await this.AuthorizeAndForwardAsync(context: context, target: target, body: body);
-
-        return body.Operation;
-    }
-
-    private async Task AuthorizeAndForwardAsync(HttpContext context, RequestTarget target, ParsedBody body)
-    {
+        // Authenticated before the body is read, so an unauthenticated caller cannot make the proxy buffer or
+        // parse a request body.
         ProxyAuthentication authentication = ProxyAuthenticator.Authenticate(
             authorizationHeader: context.Request.Headers.Authorization,
             credentials: this._credentials.Credentials
         );
 
-        if (authentication.Credential is null)
+        if (authentication.Credential is not { } credential)
         {
             await JsonResponseWriter.WriteMessageAsync(
                 context: context,
@@ -107,14 +96,33 @@ public sealed partial class ProxyRequestHandler
                 message: new(authentication.Failure ?? string.Empty)
             );
 
-            return;
+            return null;
         }
 
+        ParsedBody? body = await this.ReadBodyAsync(context: context, target: target);
+
+        if (body is null)
+        {
+            return null;
+        }
+
+        await this.ForwardIfAllowedAsync(context: context, target: target, body: body, credential: credential);
+
+        return body.Operation;
+    }
+
+    private async Task ForwardIfAllowedAsync(
+        HttpContext context,
+        RequestTarget target,
+        ParsedBody body,
+        CredentialPair credential
+    )
+    {
         ReadOnlyMemory<byte>? allowedBody = await this.ApplyPolicyAsync(
             context: context,
             target: target,
             body: body,
-            credential: authentication.Credential
+            credential: credential
         );
 
         if (allowedBody is not { } forwardedBody)
@@ -126,7 +134,7 @@ public sealed partial class ProxyRequestHandler
             context: context,
             request: new(
                 Target: target,
-                Credential: authentication.Credential,
+                Credential: credential,
                 Body: forwardedBody,
                 HasBody: body.HasBody,
                 Json: body.Json,
