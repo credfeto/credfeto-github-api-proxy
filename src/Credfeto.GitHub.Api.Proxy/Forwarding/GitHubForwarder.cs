@@ -74,7 +74,7 @@ public sealed class GitHubForwarder
                 publicScheme: this._settings.PublicScheme,
                 // The socket peer, not a forwarded-for address: it decides whether X-Forwarded-Proto is trusted.
                 remoteAddress: context.Features.Get<IHttpConnectionFeature>()?.RemoteIpAddress,
-                forwardedProto: context.Request.Headers["X-Forwarded-Proto"]
+                forwardedProto: context.Request.Headers[ProxyHeaders.X_FORWARDED_PROTO]
             )
             + "://"
             + requestHost;
