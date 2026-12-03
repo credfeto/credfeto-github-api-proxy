@@ -20,7 +20,8 @@ internal static partial class AdminMergeMaskKeys
 
     public static IReadOnlySet<string> ForQuery(string? graphQLQuery)
     {
-        if (graphQLQuery is null)
+        // An alias can only be found next to the field's own name, so without it there is nothing to search for.
+        if (graphQLQuery?.Contains(value: FIELD_NAME, comparisonType: StringComparison.Ordinal) != true)
         {
             return FieldNameOnly;
         }
