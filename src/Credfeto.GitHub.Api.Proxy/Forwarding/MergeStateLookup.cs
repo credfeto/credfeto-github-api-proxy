@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Credfeto.GitHub.Api.Proxy.Policy;
 using Microsoft.Extensions.Logging;
+using Microsoft.Net.Http.Headers;
 
 namespace Credfeto.GitHub.Api.Proxy.Forwarding;
 
@@ -79,8 +80,8 @@ public sealed class MergeStateLookup
     )
     {
         using HttpRequestMessage request = new(method: HttpMethod.Post, requestUri: GraphQLEndpoint);
-        request.Headers.TryAddWithoutValidation(name: "Authorization", value: upstreamAuthorization);
-        request.Headers.TryAddWithoutValidation(name: "User-Agent", value: UpstreamHosts.USER_AGENT);
+        request.Headers.TryAddWithoutValidation(name: HeaderNames.Authorization, value: upstreamAuthorization);
+        request.Headers.TryAddWithoutValidation(name: HeaderNames.UserAgent, value: UpstreamHosts.USER_AGENT);
         request.Content = new StringContent(
             content: lookupRequestBody,
             encoding: Encoding.UTF8,
