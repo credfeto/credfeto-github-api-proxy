@@ -350,6 +350,31 @@ public sealed class ProxyRequestHandlerTests : TestBase
         Assert.Empty(handler.Requests);
     }
 
+    [Theory]
+    [InlineData(JSON_MEDIA_TYPE)]
+    [InlineData("text/plain")]
+    public async Task RejectsAnUnauthenticatedRequestWithoutReadingItsBodyAsync(string contentType)
+    {
+        using FakeUpstreamHandler handler = CreateUpstream();
+        await using MemoryStream responseBody = new();
+        DefaultHttpContext context = CreateContext(
+            method: "POST",
+            path: "/graphql",
+            body: null,
+            contentType: contentType,
+            responseBody: responseBody
+        );
+        context.Request.ContentLength = ForwardingLimits.MAX_REQUEST_BODY_BYTES + 1L;
+        context.Request.Body = new FailingReadStream();
+
+        await this.HandleAsync(handler: handler, context: context, limits: ForwardingLimits.Default);
+
+        Assert.Equal(expected: StatusCodes.Status401Unauthorized, actual: context.Response.StatusCode);
+        Assert.Equal(expected: """{"message":"Authorization header required"}""", actual: ReadBody(responseBody));
+        Assert.Empty(handler.Requests);
+        Assert.Equal(expected: EVENT_REQUEST_COMPLETED, actual: Assert.Single(this._logger.EventIds));
+    }
+
     [Fact]
     public async Task BlocksARestOperationThatWritesGitObjectsAsync()
     {
