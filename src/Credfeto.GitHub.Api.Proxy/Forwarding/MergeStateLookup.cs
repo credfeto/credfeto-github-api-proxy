@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Net.Http;
+using System.Net.Mime;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -14,8 +15,6 @@ namespace Credfeto.GitHub.Api.Proxy.Forwarding;
 // closed whenever GitHub cannot confirm the pull request is mergeable without an admin bypass.
 public sealed class MergeStateLookup
 {
-    private const string JSON_MEDIA_TYPE = "application/json";
-
     private static readonly Uri GraphQLEndpoint = new("https://" + GitHubUpstream.API_HOST + "/graphql");
 
     private readonly HttpMessageInvoker _invoker;
@@ -85,7 +84,7 @@ public sealed class MergeStateLookup
         request.Content = new StringContent(
             content: lookupRequestBody,
             encoding: Encoding.UTF8,
-            mediaType: JSON_MEDIA_TYPE
+            mediaType: MediaTypeNames.Application.Json
         );
 
         using HttpResponseMessage response = await this._invoker.SendAsync(
