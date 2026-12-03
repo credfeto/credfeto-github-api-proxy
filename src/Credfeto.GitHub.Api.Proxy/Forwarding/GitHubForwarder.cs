@@ -183,7 +183,7 @@ public sealed class GitHubForwarder
                     StatusCode: (int)upstreamResponse.StatusCode,
                     Headers: ProxyHeaders.Collect(upstreamResponse),
                     Body: upstreamBody,
-                    RequestHeaders: ProxyHeaders.Collect(upstreamRequest)
+                    Request: upstreamRequest
                 );
 
                 await this.WriteResponseAsync(context: context, exchange: exchange, upstream: upstream);
@@ -449,7 +449,7 @@ public sealed class GitHubForwarder
             UpstreamDiagnostics.Describe(
                 method: exchange.Method,
                 path: exchange.Request.Target.PathAndQuery,
-                requestHeaders: upstream.RequestHeaders,
+                requestHeaders: ProxyHeaders.Collect(upstream.Request),
                 requestBody: DescribeRequestBody(exchange.Request),
                 statusCode: upstream.StatusCode,
                 responseHeaders: upstream.Headers,
@@ -544,6 +544,6 @@ public sealed class GitHubForwarder
         int StatusCode,
         IReadOnlyDictionary<string, IReadOnlyList<string>> Headers,
         Stream Body,
-        IReadOnlyDictionary<string, IReadOnlyList<string>> RequestHeaders
+        HttpRequestMessage Request
     );
 }
