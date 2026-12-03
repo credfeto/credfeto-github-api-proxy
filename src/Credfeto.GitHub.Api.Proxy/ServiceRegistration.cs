@@ -37,7 +37,9 @@ public static class ServiceRegistration
                 etagStore: services.GetRequiredService<InMemoryExpiringCache<ETagEntry>>(),
                 responseStore: services.GetRequiredService<InMemoryExpiringCache<CachedResponse>>()
             ))
-            .AddSingleton<HttpMessageInvoker>(static _ => UpstreamClient.Create())
+            .AddSingleton<HttpMessageInvoker>(static services =>
+                UpstreamClient.Create(services.GetRequiredService<TimeProvider>())
+            )
             .AddSingleton<CredentialStore>()
             .AddSingleton<MergeStateLookup>()
             .AddSingleton<GitHubForwarder>()
