@@ -118,6 +118,28 @@ public sealed class ProxyAuthenticatorTests : TestBase
     }
 
     [Fact]
+    public void RejectsATokenThatIsOnlyAPrefixOfAProxyToken()
+    {
+        ProxyAuthentication result = ProxyAuthenticator.Authenticate(
+            authorizationHeader: "Bearer " + PROXY_TOKEN_1[..^1],
+            credentials: Credentials
+        );
+
+        AssertRejected(result: result, expected: "Invalid proxy token");
+    }
+
+    [Fact]
+    public void UsesTheFirstPairWhenProxyTokensRepeat()
+    {
+        ProxyAuthentication result = ProxyAuthenticator.Authenticate(
+            authorizationHeader: "Bearer " + PROXY_TOKEN_1,
+            credentials: [Pair1, Pair1 with { GitHubPat = GITHUB_PAT_2 }]
+        );
+
+        AssertAuthenticated(result: result, expectedCallerId: PROXY_TOKEN_1, expectedPat: GITHUB_PAT_1);
+    }
+
+    [Fact]
     public void WorksWithASinglePairList()
     {
         ProxyAuthentication result = ProxyAuthenticator.Authenticate(
