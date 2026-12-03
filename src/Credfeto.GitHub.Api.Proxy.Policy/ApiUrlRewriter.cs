@@ -16,8 +16,6 @@ public static partial class ApiUrlRewriter
     // Values nested deeper than this are left alone, matching the depth bound of the original JSON walk.
     private const int MAX_REWRITE_DEPTH = 51;
 
-    private const int TIMEOUT_MILLISECONDS = 1000;
-
     private const byte QUOTE = (byte)'"';
 
     private static readonly byte[] ApiHostUtf8 = Encoding.UTF8.GetBytes(GitHubUpstream.API_HOST);
@@ -232,7 +230,7 @@ public static partial class ApiUrlRewriter
     [GeneratedRegex(
         pattern: @"https://api\.github\.com(?![A-Za-z0-9_.-])",
         options: RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture,
-        matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
+        matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
     )]
     private static partial Regex ApiGitHubUrl();
 

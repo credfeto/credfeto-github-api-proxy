@@ -14,8 +14,6 @@ internal static partial class AdminMergeMaskKeys
 
     private const string ALIAS_GROUP = "alias";
 
-    private const int TIMEOUT_MILLISECONDS = 1000;
-
     public static readonly IReadOnlySet<string> FieldNameOnly = new[] { FIELD_NAME }.ToFrozenSet(
         StringComparer.Ordinal
     );
@@ -48,7 +46,7 @@ internal static partial class AdminMergeMaskKeys
     [GeneratedRegex(
         pattern: @"(?<![A-Za-z0-9_])(?<alias>[A-Za-z0-9_]+)(?=(?>(?:[\s,﻿]|#[^\n\r]*)*):(?>(?:[\s,﻿]|#[^\n\r]*)*)viewerCanMergeAsAdmin(?![A-Za-z0-9_]))",
         options: RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture,
-        matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
+        matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
     )]
     private static partial Regex AliasedField();
 }

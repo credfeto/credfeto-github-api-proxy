@@ -14,8 +14,6 @@ public static partial class ResponseCachePolicy
 
     private const string QUERY_PROPERTY = "query";
 
-    private const int TIMEOUT_MILLISECONDS = 1000;
-
     public static bool IsCacheable(string method, string url, JsonElement? body)
     {
         if (StringComparer.Ordinal.Equals(x: method, y: GET_METHOD))
@@ -45,7 +43,7 @@ public static partial class ResponseCachePolicy
     [GeneratedRegex(
         pattern: @"^[\s﻿]*(?:mutation|subscription)(?![A-Za-z0-9_])",
         options: RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture,
-        matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
+        matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
     )]
     private static partial Regex MutationOrSubscription();
 }
