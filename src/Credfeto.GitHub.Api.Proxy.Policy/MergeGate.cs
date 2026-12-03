@@ -42,11 +42,6 @@ public static partial class MergeGate
         comparer: StringComparer.Ordinal
     );
 
-    public static bool IsMergeStateAllowed(string? mergeStateStatus)
-    {
-        return mergeStateStatus is not null && AllowedMergeStates.Contains(mergeStateStatus);
-    }
-
     public static BlockResult CheckMergeState(string? mergeStateStatus)
     {
         return IsMergeStateAllowed(mergeStateStatus)
@@ -99,13 +94,6 @@ public static partial class MergeGate
             : MergeGateDecision.LookUp(BuildGraphQLLookup(pullRequestId));
     }
 
-    public static bool IsGraphQLMergePullRequestMutation(in JsonElement body)
-    {
-        return GraphQLBlocklist
-            .ExtractMutationNames(body: body, candidateNames: MergePullRequestMutation)
-            .Contains(value: MERGE_PULL_REQUEST_MUTATION, comparer: StringComparer.Ordinal);
-    }
-
     public static string? ExtractGraphQLMergePullRequestId(in JsonElement body)
     {
         return MergePullRequestIdExtractor.Extract(body);
@@ -125,7 +113,7 @@ public static partial class MergeGate
         }
     }
 
-    public static string? ParseMergeStateStatus(in JsonElement response)
+    private static string? ParseMergeStateStatus(in JsonElement response)
     {
         JsonElement? data = GetObject(element: response, propertyName: "data");
         JsonElement? pullRequest = GetObject(
@@ -139,6 +127,18 @@ public static partial class MergeGate
             );
 
         return status?.ValueKind == JsonValueKind.String ? status.Value.GetString() : null;
+    }
+
+    private static bool IsMergeStateAllowed(string? mergeStateStatus)
+    {
+        return mergeStateStatus is not null && AllowedMergeStates.Contains(mergeStateStatus);
+    }
+
+    private static bool IsGraphQLMergePullRequestMutation(in JsonElement body)
+    {
+        return GraphQLBlocklist
+            .ExtractMutationNames(body: body, candidateNames: MergePullRequestMutation)
+            .Contains(value: MERGE_PULL_REQUEST_MUTATION, comparer: StringComparer.Ordinal);
     }
 
     private static string NotMergeableReason(string? mergeStateStatus)
