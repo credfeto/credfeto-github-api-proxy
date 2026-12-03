@@ -1,0 +1,553 @@
+using System;
+using System.Buffers;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Net.Http;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Credfeto.GitHub.Api.Proxy.Json;
+using Credfeto.GitHub.Api.Proxy.Models;
+using Credfeto.GitHub.Api.Proxy.Policy;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.Logging;
+
+namespace Credfeto.GitHub.Api.Proxy.Forwarding;
+
+// Forwards an already authenticated and policy-checked request to GitHub. JSON responses are buffered (up to a
+// limit) so api.github.com URLs can be pointed back at the proxy and small ones cached; everything else, such as
+// release assets, is streamed so an arbitrarily large body is never held in memory.
+public sealed class GitHubForwarder
+{
+    private const string HEAD_METHOD = "HEAD";
+
+    private const string POST_METHOD = "POST";
+
+    private const int COPY_BUFFER_BYTES = 81920;
+
+    private const int NOT_MODIFIED = StatusCodes.Status304NotModified;
+
+    private static readonly UriCreationOptions SendExactly = new()
+    {
+        DangerousDisablePathAndQueryCanonicalization = true,
+    };
+
+    private static readonly MessageResponse BadGateway = new("Bad gateway");
+
+    private static readonly MessageResponse MissingHost = new("Bad request: missing Host header");
+
+    private readonly ResponseCache _cache;
+    private readonly HttpMessageInvoker _invoker;
+    private readonly ForwardingLimits _limits;
+    private readonly ILogger<GitHubForwarder> _logger;
+    private readonly ProxySettings _settings;
+
+    public GitHubForwarder(
+        HttpMessageInvoker invoker,
+        ResponseCache cache,
+        ProxySettings settings,
+        ForwardingLimits limits,
+        ILogger<GitHubForwarder> logger
+    )
+    {
+        this._invoker = invoker;
+        this._cache = cache;
+        this._settings = settings;
+        this._limits = limits;
+        this._logger = logger;
+    }
+
+    public async Task ForwardAsync(HttpContext context, ForwardRequest request)
+    {
+        string? requestHost = context.Request.Headers.Host;
+
+        if (string.IsNullOrEmpty(requestHost))
+        {
+            await WriteJsonAsync(context: context, statusCode: StatusCodes.Status400BadRequest, message: MissingHost);
+
+            return;
+        }
+
+        string method = context.Request.Method;
+        string proxyOrigin =
+            ForwardedScheme.Resolve(
+                publicScheme: this._settings.PublicScheme,
+                // The socket peer, not a forwarded-for address: it decides whether X-Forwarded-Proto is trusted.
+                remoteAddress: context.Features.Get<IHttpConnectionFeature>()?.RemoteIpAddress,
+                forwardedProto: context.Request.Headers["X-Forwarded-Proto"]
+            )
+            + "://"
+            + requestHost;
+
+        string? cacheKey = BuildCacheKey(method: method, request: request, proxyOrigin: proxyOrigin);
+
+        if (cacheKey is not null && this._cache.GetCachedResponse(cacheKey) is { } cached)
+        {
+            await WriteBufferedAsync(context: context, response: cached, headers: cached.Headers);
+
+            return;
+        }
+
+        Exchange exchange = new(
+            Method: method,
+            Request: request,
+            ProxyOrigin: proxyOrigin,
+            CacheKey: cacheKey,
+            ETagEntry: cacheKey is null ? null : this._cache.GetETagEntry(cacheKey)
+        );
+
+        using HttpRequestMessage upstreamRequest = BuildUpstreamRequest(context: context, exchange: exchange);
+
+        await this.SendAsync(context: context, exchange: exchange, upstreamRequest: upstreamRequest);
+    }
+
+    private static string? BuildCacheKey(string method, ForwardRequest request, string proxyOrigin)
+    {
+        if (!ResponseCachePolicy.IsCacheable(method: method, url: request.Target.PathAndQuery, body: request.Json))
+        {
+            return null;
+        }
+
+        string bodyHash = request.Json is { } json
+            ? RequestBodyHash.Compute(json)
+            : RequestBodyHash.Compute(request.Body.Span);
+
+        return ResponseCacheKey.Build(
+            method: method,
+            url: request.Target.PathAndQuery,
+            bodyHash: bodyHash,
+            callerId: request.Credential.ProxyToken,
+            proxyOrigin: proxyOrigin
+        );
+    }
+
+    private static HttpRequestMessage BuildUpstreamRequest(HttpContext context, Exchange exchange)
+    {
+        ForwardRequest request = exchange.Request;
+        Uri uri = new(
+            uriString: "https://" + GitHubUpstream.SelectHost(request.Target.Path) + request.Target.PathAndQuery,
+            creationOptions: in SendExactly
+        );
+
+        HttpRequestMessage message = new(method: new HttpMethod(exchange.Method), requestUri: uri);
+
+        if (request.HasBody)
+        {
+            message.Content = new ReadOnlyMemoryContent(request.Body);
+        }
+
+        ProxyHeaders.CopyRequestHeaders(source: context.Request.Headers, destination: message);
+
+        message.Headers.TryAddWithoutValidation(name: "Authorization", value: request.Credential.UpstreamAuthorization);
+
+        if (!message.Headers.Contains("User-Agent"))
+        {
+            message.Headers.TryAddWithoutValidation(name: "User-Agent", value: UpstreamHosts.USER_AGENT);
+        }
+
+        if (exchange.ETagEntry is not null)
+        {
+            message.Headers.TryAddWithoutValidation(name: "If-None-Match", value: exchange.ETagEntry.ETag);
+        }
+
+        return message;
+    }
+
+    private async Task SendAsync(HttpContext context, Exchange exchange, HttpRequestMessage upstreamRequest)
+    {
+        HttpResponseMessage upstreamResponse;
+        Stream upstreamBody;
+
+        try
+        {
+            upstreamResponse = await this._invoker.SendAsync(
+                request: upstreamRequest,
+                cancellationToken: context.RequestAborted
+            );
+            upstreamBody = await upstreamResponse.Content.ReadAsStreamAsync(context.RequestAborted);
+        }
+        catch (Exception exception) when (IsUpstreamFailure(exception))
+        {
+            await this.WriteBadGatewayAsync(context: context, exception: exception);
+
+            return;
+        }
+
+        using (upstreamResponse)
+        {
+            await using (upstreamBody)
+            {
+                Upstream upstream = new(
+                    StatusCode: (int)upstreamResponse.StatusCode,
+                    Headers: ProxyHeaders.Collect(upstreamResponse),
+                    Body: upstreamBody,
+                    RequestHeaders: ProxyHeaders.Collect(upstreamRequest)
+                );
+
+                await this.WriteResponseAsync(context: context, exchange: exchange, upstream: upstream);
+            }
+        }
+    }
+
+    private Task WriteResponseAsync(HttpContext context, Exchange exchange, Upstream upstream)
+    {
+        if (upstream.StatusCode == NOT_MODIFIED && exchange.ETagEntry is not null)
+        {
+            // The 304's headers (an updated rate limit, for example) replace the stored ones; the stored ones were
+            // rewritten when they were cached, so only the fresh ones need rewriting.
+            return WriteBufferedAsync(
+                context: context,
+                response: exchange.ETagEntry.Response,
+                headers: ProxyHeaders.Overlay(
+                    original: exchange.ETagEntry.Response.Headers,
+                    replacements: ProxyHeaders.Rewrite(headers: upstream.Headers, proxyOrigin: exchange.ProxyOrigin)
+                )
+            );
+        }
+
+        // A HEAD response never carries a body, so buffering one would replace GitHub's Content-Length with 0.
+        return IsJsonResponse(upstream.Headers) && !IsMethod(method: exchange.Method, expected: HEAD_METHOD)
+            ? this.WriteJsonResponseAsync(context: context, exchange: exchange, upstream: upstream)
+            : this.StreamResponseAsync(context: context, exchange: exchange, upstream: upstream);
+    }
+
+    private async Task WriteJsonResponseAsync(HttpContext context, Exchange exchange, Upstream upstream)
+    {
+        using MemoryStream buffered = new();
+        byte[] chunk = ArrayPool<byte>.Shared.Rent(COPY_BUFFER_BYTES);
+
+        try
+        {
+            int read;
+
+            while ((read = await ReadUpstreamAsync(context: context, upstream: upstream, chunk: chunk)) > 0)
+            {
+                if (buffered.Length + read > this._limits.MaxRewriteBytes)
+                {
+                    await this.StreamOverflowAsync(
+                        context: context,
+                        exchange: exchange,
+                        upstream: upstream,
+                        alreadyRead: buffered.GetBuffer().AsMemory(start: 0, length: (int)buffered.Length),
+                        lastChunk: chunk.AsMemory(start: 0, length: read)
+                    );
+
+                    return;
+                }
+
+                await buffered.WriteAsync(
+                    buffer: chunk.AsMemory(start: 0, length: read),
+                    cancellationToken: context.RequestAborted
+                );
+            }
+        }
+        catch (Exception exception) when (IsUpstreamFailure(exception))
+        {
+            await this.WriteBadGatewayAsync(context: context, exception: exception);
+
+            return;
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(chunk);
+        }
+
+        await this.WriteRewrittenJsonAsync(
+            context: context,
+            exchange: exchange,
+            upstream: upstream,
+            rawBody: buffered.GetBuffer().AsMemory(start: 0, length: (int)buffered.Length)
+        );
+    }
+
+    private static ValueTask<int> ReadUpstreamAsync(HttpContext context, Upstream upstream, byte[] chunk)
+    {
+        return upstream.Body.ReadAsync(buffer: chunk, cancellationToken: context.RequestAborted);
+    }
+
+    private Task WriteRewrittenJsonAsync(
+        HttpContext context,
+        Exchange exchange,
+        Upstream upstream,
+        ReadOnlyMemory<byte> rawBody
+    )
+    {
+        ReadOnlyMemory<byte> transformed = MetaResponseTransform.AppliesTo(
+            method: exchange.Method,
+            pathAndQuery: exchange.Request.Target.PathAndQuery
+        )
+            ? MetaResponseTransform.InjectInstalledVersion(rawBody)
+            : rawBody;
+
+        CachedResponse response = new(
+            StatusCode: upstream.StatusCode,
+            Headers: ProxyHeaders.Rewrite(headers: upstream.Headers, proxyOrigin: exchange.ProxyOrigin),
+            Body: ApiUrlRewriter.RewriteJsonBody(
+                body: transformed,
+                proxyOrigin: exchange.ProxyOrigin,
+                graphQLQuery: exchange.Request.GraphQLQuery
+            )
+        );
+
+        // Bodies too large to keep in memory are still rewritten and served, just not stored.
+        if (
+            exchange.CacheKey is not null
+            && IsSuccess(upstream.StatusCode)
+            && rawBody.Length <= this._limits.MaxCacheBytes
+        )
+        {
+            this._cache.Store(
+                key: exchange.CacheKey,
+                response: response,
+                etag: ProxyHeaders.SingleValue(headers: upstream.Headers, name: ProxyHeaders.ETAG)
+            );
+        }
+
+        this.ReportUpstream5xx(exchange: exchange, upstream: upstream, responseBody: rawBody.Span);
+
+        return WriteBufferedAsync(context: context, response: response, headers: response.Headers);
+    }
+
+    // Too large to rewrite: what was buffered is sent as it is and the rest streamed, so the body (unlike the
+    // headers) can still contain api.github.com URLs; the warning makes that bypass observable.
+    private Task StreamOverflowAsync(
+        HttpContext context,
+        Exchange exchange,
+        Upstream upstream,
+        ReadOnlyMemory<byte> alreadyRead,
+        ReadOnlyMemory<byte> lastChunk
+    )
+    {
+        this._logger.RewriteSkipped(
+            method: exchange.Method,
+            path: exchange.Request.Target.Path,
+            limit: this._limits.MaxRewriteBytes
+        );
+
+        ProxyHeaders.Apply(
+            response: context.Response,
+            statusCode: upstream.StatusCode,
+            headers: ProxyHeaders.Rewrite(headers: upstream.Headers, proxyOrigin: exchange.ProxyOrigin)
+        );
+
+        return this.CopyAfterHeadersAsync(context: context, copy: async () =>
+        {
+            await context.Response.Body.WriteAsync(buffer: alreadyRead, cancellationToken: context.RequestAborted);
+            await context.Response.Body.WriteAsync(buffer: lastChunk, cancellationToken: context.RequestAborted);
+            await CopyAsync(
+                source: upstream.Body,
+                destination: context.Response.Body,
+                capture: null,
+                captureLimit: 0,
+                cancellationToken: context.RequestAborted
+            );
+        });
+    }
+
+    private async Task StreamResponseAsync(HttpContext context, Exchange exchange, Upstream upstream)
+    {
+        ProxyHeaders.Apply(
+            response: context.Response,
+            statusCode: upstream.StatusCode,
+            headers: ProxyHeaders.Rewrite(headers: upstream.Headers, proxyOrigin: exchange.ProxyOrigin)
+        );
+
+        // A bounded copy of a POST's 5xx body is kept for the diagnostic log; the client still gets all of it.
+        await using MemoryStream? capture = IsReportable(exchange: exchange, statusCode: upstream.StatusCode)
+            ? new MemoryStream()
+            : null;
+
+        bool completed = await this.CopyAfterHeadersAsync(context: context, copy: () =>
+            CopyAsync(
+                source: upstream.Body,
+                destination: context.Response.Body,
+                capture: capture,
+                captureLimit: this._limits.MaxDiagnosticBytes,
+                cancellationToken: context.RequestAborted
+            )
+        );
+
+        if (completed && capture is not null)
+        {
+            this.ReportUpstream5xx(
+                exchange: exchange,
+                upstream: upstream,
+                responseBody: capture.GetBuffer().AsSpan(start: 0, length: (int)capture.Length)
+            );
+        }
+    }
+
+    // Once the status line has gone the client cannot be told about a failure, so the connection is aborted
+    // rather than leaving it with a truncated body that looks complete.
+    private async Task<bool> CopyAfterHeadersAsync(HttpContext context, Func<Task> copy)
+    {
+        try
+        {
+            await copy();
+
+            return true;
+        }
+        catch (Exception exception) when (IsUpstreamFailure(exception))
+        {
+            this._logger.UpstreamError(exception.Message);
+            context.Abort();
+
+            return false;
+        }
+    }
+
+    private static async Task CopyAsync(
+        Stream source,
+        Stream destination,
+        MemoryStream? capture,
+        int captureLimit,
+        CancellationToken cancellationToken
+    )
+    {
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(COPY_BUFFER_BYTES);
+
+        try
+        {
+            int read;
+
+            while ((read = await source.ReadAsync(buffer: buffer, cancellationToken: cancellationToken)) > 0)
+            {
+                if (capture is not null && capture.Length < captureLimit)
+                {
+                    await capture.WriteAsync(
+                        buffer: buffer.AsMemory(
+                            start: 0,
+                            length: Math.Min(val1: read, val2: captureLimit - (int)capture.Length)
+                        ),
+                        cancellationToken: cancellationToken
+                    );
+                }
+
+                await destination.WriteAsync(
+                    buffer: buffer.AsMemory(start: 0, length: read),
+                    cancellationToken: cancellationToken
+                );
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    private void ReportUpstream5xx(Exchange exchange, Upstream upstream, ReadOnlySpan<byte> responseBody)
+    {
+        if (!IsReportable(exchange: exchange, statusCode: upstream.StatusCode))
+        {
+            return;
+        }
+
+        ReadOnlySpan<byte> diagnosticBody =
+            responseBody.Length > this._limits.MaxDiagnosticBytes
+                ? responseBody[..this._limits.MaxDiagnosticBytes]
+                : responseBody;
+
+        this._logger.Upstream5xx(
+            UpstreamDiagnostics.Describe(
+                method: exchange.Method,
+                path: exchange.Request.Target.PathAndQuery,
+                requestHeaders: upstream.RequestHeaders,
+                requestBody: DescribeRequestBody(exchange.Request),
+                statusCode: upstream.StatusCode,
+                responseHeaders: upstream.Headers,
+                responseBody: diagnosticBody
+            )
+        );
+    }
+
+    private static string? DescribeRequestBody(ForwardRequest request)
+    {
+        if (request.Json is not null)
+        {
+            return Encoding.UTF8.GetString(request.Body.Span);
+        }
+
+        return request.Body.IsEmpty ? null : $"<buffer: {request.Body.Length} bytes>";
+    }
+
+    private Task WriteBadGatewayAsync(HttpContext context, Exception exception)
+    {
+        this._logger.UpstreamError(exception.Message);
+
+        return WriteJsonAsync(context: context, statusCode: StatusCodes.Status502BadGateway, message: BadGateway);
+    }
+
+    private static async Task WriteBufferedAsync(
+        HttpContext context,
+        CachedResponse response,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> headers
+    )
+    {
+        ProxyHeaders.Apply(response: context.Response, statusCode: response.StatusCode, headers: headers);
+        context.Response.ContentLength = response.Body.Length;
+
+        await context.Response.Body.WriteAsync(buffer: response.Body, cancellationToken: context.RequestAborted);
+    }
+
+    private static Task WriteJsonAsync(HttpContext context, int statusCode, MessageResponse message)
+    {
+        context.Response.StatusCode = statusCode;
+
+        return context.Response.WriteAsJsonAsync(
+            value: message,
+            jsonTypeInfo: AppJsonContext.Default.MessageResponse,
+            cancellationToken: context.RequestAborted
+        );
+    }
+
+    private static bool IsUpstreamFailure(Exception exception)
+    {
+        return exception is HttpRequestException or IOException;
+    }
+
+    private static bool IsReportable(Exchange exchange, int statusCode)
+    {
+        return statusCode >= StatusCodes.Status500InternalServerError
+            && IsMethod(method: exchange.Method, expected: POST_METHOD);
+    }
+
+    private static bool IsSuccess(int statusCode)
+    {
+        return statusCode is >= StatusCodes.Status200OK and < StatusCodes.Status300MultipleChoices;
+    }
+
+    private static bool IsMethod(string method, string expected)
+    {
+        return StringComparer.OrdinalIgnoreCase.Equals(x: method, y: expected);
+    }
+
+    private static bool IsJsonResponse(IReadOnlyDictionary<string, IReadOnlyList<string>> headers)
+    {
+        string? contentType = ProxyHeaders.SingleValue(headers: headers, name: "content-type");
+
+        return contentType is not null
+            && (
+                contentType.Contains(value: "application/json", comparisonType: StringComparison.Ordinal)
+                || contentType.Contains(value: "application/graphql", comparisonType: StringComparison.Ordinal)
+            );
+    }
+
+    [DebuggerDisplay("{Method} {ProxyOrigin}")]
+    private sealed record Exchange(
+        string Method,
+        ForwardRequest Request,
+        string ProxyOrigin,
+        string? CacheKey,
+        ETagEntry? ETagEntry
+    );
+
+    [DebuggerDisplay("{StatusCode}")]
+    private sealed record Upstream(
+        int StatusCode,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> Headers,
+        Stream Body,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> RequestHeaders
+    );
+}

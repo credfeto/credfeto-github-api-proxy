@@ -1,8 +1,10 @@
 using System.Collections.Generic;
 using Credfeto.GitHub.Api.Proxy.Endpoints;
+using Credfeto.GitHub.Api.Proxy.Forwarding;
 using Credfeto.GitHub.Api.Proxy.Helpers;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Serilog;
 
@@ -35,6 +37,11 @@ public static class ServerStartup
     public static WebApplication MapProxyEndpoints(this WebApplication app)
     {
         app.MapPingEndpoints();
+
+        // The catch-all also matches "/", which gh's token scope check requests on every auth login and status.
+        _ = app.Map(pattern: "/{**path}", requestDelegate: static context =>
+            context.RequestServices.GetRequiredService<ProxyRequestHandler>().HandleAsync(context)
+        );
 
         return app;
     }

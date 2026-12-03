@@ -3,6 +3,9 @@ using Credfeto.GitHub.Api.Proxy.Models;
 
 namespace Credfeto.GitHub.Api.Proxy.Json;
 
+[JsonSerializable(typeof(BlockedResponse))]
+[JsonSerializable(typeof(HealthResponse))]
+[JsonSerializable(typeof(MessageResponse))]
 [JsonSerializable(typeof(PingResponse))]
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
