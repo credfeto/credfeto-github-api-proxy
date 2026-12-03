@@ -45,14 +45,7 @@ public static class MetaResponseTransform
     // The body is spliced rather than re-serialised, so every other byte of the upstream response is preserved.
     public static ReadOnlyMemory<byte> InjectInstalledVersion(ReadOnlyMemory<byte> body)
     {
-        try
-        {
-            return FindEdit(body.Span) is { } edit ? JsonBodySplice.Apply(body: body, edits: [edit]) : body;
-        }
-        catch (JsonException)
-        {
-            return body;
-        }
+        return JsonBodySplice.ApplySingle(body: body, findEdit: FindEdit);
     }
 
     private static JsonBodySplice.Edit? FindEdit(ReadOnlySpan<byte> json)
@@ -84,7 +77,7 @@ public static class MetaResponseTransform
         while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
         {
             hasProperties = true;
-            bool isInstalledVersion = IsInstalledVersionName(in reader);
+            bool isInstalledVersion = JsonBodySplice.NameEquals(reader: in reader, name: INSTALLED_VERSION_PROPERTY);
             reader.Read();
 
             int valueStart = (int)reader.TokenStartIndex;
@@ -96,10 +89,10 @@ public static class MetaResponseTransform
                 hasInstalledVersion = true;
                 replacement = isNonEmptyString
                     ? null
-                    : new JsonBodySplice.Edit(
-                        Start: valueStart,
-                        Length: (int)reader.BytesConsumed - valueStart,
-                        Utf8Json: InstalledVersionValueUtf8
+                    : JsonBodySplice.ReplaceFrom(
+                        start: valueStart,
+                        reader: in reader,
+                        utf8Json: InstalledVersionValueUtf8
                     );
             }
         }
@@ -114,18 +107,5 @@ public static class MetaResponseTransform
             Length: 0,
             Utf8Json: hasProperties ? AdditionalInstalledVersionPropertyUtf8 : InstalledVersionPropertyUtf8
         );
-    }
-
-    private static bool IsInstalledVersionName(in Utf8JsonReader reader)
-    {
-        try
-        {
-            return reader.ValueTextEquals(INSTALLED_VERSION_PROPERTY);
-        }
-        catch (InvalidOperationException)
-        {
-            // Thrown when the name holds a lone UTF-16 surrogate escape, which can never match this ASCII name.
-            return false;
-        }
     }
 }
