@@ -12,8 +12,6 @@ public static partial class ResponseCachePolicy
 
     private const string GRAPHQL_PATH = "/graphql";
 
-    private const string QUERY_PROPERTY = "query";
-
     public static bool IsCacheable(string method, string url, JsonElement? body)
     {
         if (StringComparer.Ordinal.Equals(x: method, y: GET_METHOD))
@@ -32,10 +30,9 @@ public static partial class ResponseCachePolicy
 
     private static bool IsGraphQLQuery(JsonElement? body)
     {
-        return body is { ValueKind: JsonValueKind.Object } json
-            && json.TryGetProperty(propertyName: QUERY_PROPERTY, out JsonElement query)
-            && query.ValueKind == JsonValueKind.String
-            && !MutationOrSubscription().IsMatch(query.GetString() ?? string.Empty);
+        return body is { } json
+            && GraphQLBlocklist.GetQuery(json) is { } query
+            && !MutationOrSubscription().IsMatch(query);
     }
 
     // The JavaScript original's \s includes the byte-order mark and its \b is ASCII-only;
