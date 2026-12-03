@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -21,9 +21,6 @@ public static partial class ApiUrlRewriter
     private static readonly byte[] ApiHostUtf8 = Encoding.UTF8.GetBytes(GitHubUpstream.API_HOST);
 
     private static readonly byte[] FalseUtf8 = "false"u8.ToArray();
-
-    // The original parser imposes no practical nesting limit; this reader never recurses, so none is needed here.
-    private static readonly JsonReaderOptions ReaderOptions = new() { MaxDepth = int.MaxValue };
 
     public static string RewriteText(string text, string proxyOrigin)
     {
@@ -49,14 +46,13 @@ public static partial class ApiUrlRewriter
 
         try
         {
-            return Splice(
+            List<JsonBodySplice.Edit> replacements = FindReplacements(
                 body: body,
-                replacements: FindReplacements(
-                    body: body,
-                    proxyOrigin: proxyOrigin,
-                    maskKeys: AdminMergeMaskKeys.ForQuery(graphQLQuery)
-                )
+                proxyOrigin: proxyOrigin,
+                maskKeys: AdminMergeMaskKeys.ForQuery(graphQLQuery)
             );
+
+            return JsonBodySplice.Apply(body: body, edits: CollectionsMarshal.AsSpan(replacements));
         }
         catch (JsonException)
         {
@@ -64,14 +60,14 @@ public static partial class ApiUrlRewriter
         }
     }
 
-    private static List<StringReplacement> FindReplacements(
+    private static List<JsonBodySplice.Edit> FindReplacements(
         ReadOnlyMemory<byte> body,
         string proxyOrigin,
         IReadOnlySet<string> maskKeys
     )
     {
-        List<StringReplacement> replacements = [];
-        Utf8JsonReader reader = new(jsonData: body.Span, options: ReaderOptions);
+        List<JsonBodySplice.Edit> replacements = [];
+        Utf8JsonReader reader = new(jsonData: body.Span, options: JsonBodySplice.ReaderOptions);
 
         if (!reader.Read() || reader.TokenType is not (JsonTokenType.StartObject or JsonTokenType.StartArray))
         {
@@ -129,7 +125,7 @@ public static partial class ApiUrlRewriter
         }
     }
 
-    private static StringReplacement CreateReplacement(in Utf8JsonReader reader, byte[] utf8Json)
+    private static JsonBodySplice.Edit CreateReplacement(in Utf8JsonReader reader, byte[] utf8Json)
     {
         int start = (int)reader.TokenStartIndex;
 
@@ -139,7 +135,7 @@ public static partial class ApiUrlRewriter
     private static void AddUrlReplacement(
         in Utf8JsonReader reader,
         string proxyOrigin,
-        List<StringReplacement> replacements
+        List<JsonBodySplice.Edit> replacements
     )
     {
         if (!reader.ValueIsEscaped && reader.ValueSpan.IndexOf(ApiHostUtf8) < 0)
@@ -191,40 +187,6 @@ public static partial class ApiUrlRewriter
         return result;
     }
 
-    private static ReadOnlyMemory<byte> Splice(ReadOnlyMemory<byte> body, List<StringReplacement> replacements)
-    {
-        if (replacements.Count == 0)
-        {
-            return body;
-        }
-
-        int length = body.Length;
-
-        foreach (StringReplacement replacement in replacements)
-        {
-            length += replacement.Utf8Json.Length - replacement.Length;
-        }
-
-        ReadOnlySpan<byte> original = body.Span;
-        byte[] result = new byte[length];
-        int source = 0;
-        int destination = 0;
-
-        foreach (StringReplacement replacement in replacements)
-        {
-            int unchanged = replacement.Start - source;
-            original.Slice(start: source, length: unchanged).CopyTo(result.AsSpan(destination));
-            destination += unchanged;
-            replacement.Utf8Json.CopyTo(result.AsSpan(destination));
-            destination += replacement.Utf8Json.Length;
-            source = replacement.Start + replacement.Length;
-        }
-
-        original[source..].CopyTo(result.AsSpan(destination));
-
-        return result;
-    }
-
     // Case-sensitive and ASCII-only after the host, like the JavaScript original, so a lookalike host such as
     // api.github.com.evil.com is left alone while api.github.com:443 and api.github.com/... are rewritten.
     [GeneratedRegex(
@@ -233,7 +195,4 @@ public static partial class ApiUrlRewriter
         matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
     )]
     private static partial Regex ApiGitHubUrl();
-
-    [DebuggerDisplay("Start={Start}, Length={Length}")]
-    private readonly record struct StringReplacement(int Start, int Length, byte[] Utf8Json);
 }
