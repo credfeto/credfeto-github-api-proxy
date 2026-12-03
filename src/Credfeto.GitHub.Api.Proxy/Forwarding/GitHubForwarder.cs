@@ -462,7 +462,7 @@ public sealed class GitHubForwarder
                 method: exchange.Method,
                 path: exchange.Request.Target.PathAndQuery,
                 requestHeaders: ProxyHeaders.Collect(upstream.Request),
-                requestBody: DescribeRequestBody(exchange.Request),
+                requestBody: this.DescribeRequestBody(exchange.Request),
                 statusCode: upstream.StatusCode,
                 responseHeaders: upstream.Headers,
                 responseBody: diagnosticBody
@@ -470,14 +470,22 @@ public sealed class GitHubForwarder
         );
     }
 
-    private static string? DescribeRequestBody(ForwardRequest request)
+    // A JSON body is logged only up to MaxDiagnosticBytes, like the response, so one failing request cannot write
+    // megabytes of caller data to the log; the marker records how much was cut.
+    private string? DescribeRequestBody(ForwardRequest request)
     {
-        if (request.Json is not null)
+        ReadOnlySpan<byte> body = request.Body.Span;
+
+        if (request.Json is null)
         {
-            return Encoding.UTF8.GetString(request.Body.Span);
+            return body.IsEmpty ? null : $"<buffer: {body.Length} bytes>";
         }
 
-        return request.Body.IsEmpty ? null : $"<buffer: {request.Body.Length} bytes>";
+        int limit = this._limits.MaxDiagnosticBytes;
+
+        return body.Length > limit
+            ? Encoding.UTF8.GetString(body[..limit]) + $"<truncated: {body.Length} bytes>"
+            : Encoding.UTF8.GetString(body);
     }
 
     private Task WriteBadGatewayAsync(HttpContext context, Exception exception)
