@@ -29,8 +29,6 @@ public sealed partial class ProxyRequestHandler
 
     private const string BLOCKED_MESSAGE = "Operation blocked by proxy policy";
 
-    private const int TIMEOUT_MILLISECONDS = 1000;
-
     private static readonly HealthResponse Healthy = new("ok");
 
     private readonly CredentialStore _credentials;
@@ -441,7 +439,7 @@ public sealed partial class ProxyRequestHandler
     [GeneratedRegex(
         pattern: @"^\s*(?<type>query|mutation|subscription)\s*(?<name>\w+)?",
         options: RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture,
-        matchTimeoutMilliseconds: TIMEOUT_MILLISECONDS
+        matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
     )]
     private static partial Regex GraphQLOperation();
 
