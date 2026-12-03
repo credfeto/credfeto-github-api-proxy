@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using Credfeto.GitHub.Api.Proxy.Forwarding;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Configuration;
@@ -47,6 +48,7 @@ public static class KestrelConfig
     private static void ConfigureKestrelOptions(KestrelServerOptions options, int port)
     {
         options.AddServerHeader = false;
+        options.Limits.MaxRequestBodySize = ForwardingLimits.MAX_REQUEST_BODY_BYTES;
 
         // Other containers reach the proxy through the published port, so it listens on every interface
         options.ListenAnyIP(port: port, configure: ConfigureHttpEndpoint);
