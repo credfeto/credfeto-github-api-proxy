@@ -50,7 +50,7 @@ public sealed class ProxyStartupService : IHostedService
 
         if (!result.Succeeded)
         {
-            throw new CredentialsLoadException(result.Message);
+            throw new CredentialsLoadException(result.Message) { Error = result.Error };
         }
 
         this._credentialStore.Replace(result.Credentials);

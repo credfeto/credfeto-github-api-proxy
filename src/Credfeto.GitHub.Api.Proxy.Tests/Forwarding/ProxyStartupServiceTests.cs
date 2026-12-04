@@ -93,6 +93,7 @@ public sealed class ProxyStartupServiceTests : TestBase
         );
 
         Assert.Equal(expected: "CREDENTIALS_FILE environment variable is required", actual: exception.Message);
+        Assert.Equal(expected: CredentialsError.NoCredentialsFile, actual: exception.Error);
         Assert.Empty(this._credentialStore.Credentials);
     }
 
@@ -105,8 +106,11 @@ public sealed class ProxyStartupServiceTests : TestBase
         {
             ProxyStartupService service = this.CreateService(credentialsFile: credentialsFile, publicScheme: null);
 
-            await Assert.ThrowsAsync<CredentialsLoadException>(() => service.StartAsync(this.CancellationToken()));
+            CredentialsLoadException exception = await Assert.ThrowsAsync<CredentialsLoadException>(() =>
+                service.StartAsync(this.CancellationToken())
+            );
 
+            Assert.Equal(expected: CredentialsError.EmptyOrInvalid, actual: exception.Error);
             Assert.Empty(this._credentialStore.Credentials);
         }
         finally

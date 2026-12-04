@@ -60,6 +60,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Replace Node Dockerfile with chiseled non-root .NET image and update compose
 - The .NET server targets linux-x64 only
 - README documents UID 1654 read-only container, /ping vs /health, and headers not forwarded
+- The .NET server exits with codes 1-5 for credentials errors, checked by the Docker build
 ### Deprecated
 ### Removed
 ### Deployment Changes

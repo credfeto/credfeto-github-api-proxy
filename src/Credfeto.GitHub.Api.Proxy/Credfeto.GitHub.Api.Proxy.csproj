@@ -54,6 +54,12 @@
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
       <CopyToPublishDirectory>Always</CopyToPublishDirectory>
     </None>
+    <!-- The Docker build context is the publish output, so the Dockerfile's tester stage finds the startup tests there -->
+    <None Include="../../scripts/test-startup.sh" Link="test-startup.sh">
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+      <CopyToPublishDirectory>Always</CopyToPublishDirectory>
+    </None>
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Credfeto.GitHub.Api.Proxy.Policy/Credfeto.GitHub.Api.Proxy.Policy.csproj" />

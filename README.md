@@ -356,8 +356,22 @@ template) with one or more `{proxyToken, githubPat}` pairs:
 > will fail to start with:
 >
 > ```text
-> Failed to read credentials file: …: Access to the path '…' is denied.
+> Failed to load credentials: Failed to read credentials file: …: Access to the path '…' is denied.
 > ```
+
+If the credentials cannot be loaded the server writes one line to standard
+error and exits with a code that says why:
+
+| Exit code | Reason                                                  |
+| --------- | ------------------------------------------------------- |
+| 1         | `CREDENTIALS_FILE` is not set                           |
+| 2         | The credentials file cannot be read                     |
+| 3         | The credentials file is not valid JSON                  |
+| 4         | The credentials file is empty or not a list of pairs    |
+| 5         | A `proxyToken` is the same as a real `githubPat`        |
+
+The Docker build runs `scripts/test-startup.sh` against the published binary
+and fails if any of these codes change. Any other startup failure exits with 1.
 
 ### Build and run
 
