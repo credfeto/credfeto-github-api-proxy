@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using Credfeto.GitHub.Api.Proxy.Forwarding;
 using Credfeto.GitHub.Api.Proxy.Policy;
 using FunFair.Test.Common;
+using FunFair.Test.Infrastructure.Mocks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Time.Testing;
@@ -253,7 +254,7 @@ public sealed class GitHubForwarderTests : TestBase
             expected: "<http://proxy.local/repos/alice/myrepo?page=2>; rel=\"next\"",
             actual: context.Response.Headers["Link"].ToString()
         );
-        Assert.Equal(expected: EVENT_REWRITE_SKIPPED, actual: Assert.Single(this._logger.EventIds));
+        Assert.Equal(expected: EVENT_REWRITE_SKIPPED, actual: Assert.Single(this._logger.EventIds()));
     }
 
     [Fact]
@@ -343,8 +344,8 @@ public sealed class GitHubForwarderTests : TestBase
         Assert.Equal(expected: "upstream broke", actual: ReadBody(responseBody));
         Assert.Equal(expected: "hello", actual: Assert.Single(handler.Requests).Body);
 
-        LogEntry entry = Assert.Single(this._logger.Entries);
-        Assert.Equal(expected: EVENT_UPSTREAM_5XX, actual: entry.EventId);
+        CapturedLogEntry entry = Assert.Single(this._logger.Entries);
+        Assert.Equal(expected: EVENT_UPSTREAM_5XX, actual: entry.EventId.Id);
         Assert.Contains(
             expectedSubstring: "\\u003Cbuffer: 5 bytes\\u003E",
             actualString: entry.Message,
@@ -402,7 +403,7 @@ public sealed class GitHubForwarderTests : TestBase
 
         Assert.Equal(expected: StatusCodes.Status500InternalServerError, actual: context.Response.StatusCode);
         Assert.Equal(expected: errorBody, actual: ReadBody(responseBody));
-        Assert.Equal(expected: EVENT_UPSTREAM_5XX, actual: Assert.Single(this._logger.EventIds));
+        Assert.Equal(expected: EVENT_UPSTREAM_5XX, actual: Assert.Single(this._logger.EventIds()));
         string message = Assert.Single(this._logger.Entries).Message;
         Assert.DoesNotContain(
             expectedSubstring: "Something",
@@ -438,8 +439,8 @@ public sealed class GitHubForwarderTests : TestBase
         );
 
         Assert.Equal(expected: StatusCodes.Status503ServiceUnavailable, actual: context.Response.StatusCode);
-        LogEntry entry = Assert.Single(this._logger.Entries);
-        Assert.Equal(expected: EVENT_UPSTREAM_5XX, actual: entry.EventId);
+        CapturedLogEntry entry = Assert.Single(this._logger.Entries);
+        Assert.Equal(expected: EVENT_UPSTREAM_5XX, actual: entry.EventId.Id);
         Assert.DoesNotContain(
             expectedSubstring: "buffer:",
             actualString: entry.Message,
@@ -464,7 +465,7 @@ public sealed class GitHubForwarderTests : TestBase
         );
 
         AssertBadGateway(context: context, responseBody: responseBody);
-        Assert.Equal(expected: EVENT_UPSTREAM_ERROR, actual: Assert.Single(this._logger.EventIds));
+        Assert.Equal(expected: EVENT_UPSTREAM_ERROR, actual: Assert.Single(this._logger.EventIds()));
     }
 
     [Fact]
@@ -484,7 +485,7 @@ public sealed class GitHubForwarderTests : TestBase
         );
 
         AssertBadGateway(context: context, responseBody: responseBody);
-        Assert.Equal(expected: EVENT_UPSTREAM_ERROR, actual: Assert.Single(this._logger.EventIds));
+        Assert.Equal(expected: EVENT_UPSTREAM_ERROR, actual: Assert.Single(this._logger.EventIds()));
     }
 
     [Fact]
@@ -505,7 +506,7 @@ public sealed class GitHubForwarderTests : TestBase
         );
 
         AssertBadGateway(context: context, responseBody: responseBody);
-        Assert.Equal(expected: EVENT_UPSTREAM_ERROR, actual: Assert.Single(this._logger.EventIds));
+        Assert.Equal(expected: EVENT_UPSTREAM_ERROR, actual: Assert.Single(this._logger.EventIds()));
         Assert.True(condition: content.Disposed, userMessage: "Upstream response should be disposed");
     }
 
@@ -527,7 +528,7 @@ public sealed class GitHubForwarderTests : TestBase
 
         Assert.True(condition: lifetime.Aborted, userMessage: "Connection should be aborted");
         Assert.Equal(expected: StatusCodes.Status200OK, actual: context.Response.StatusCode);
-        Assert.Equal(expected: EVENT_UPSTREAM_ERROR, actual: Assert.Single(this._logger.EventIds));
+        Assert.Equal(expected: EVENT_UPSTREAM_ERROR, actual: Assert.Single(this._logger.EventIds()));
     }
 
     [Fact]

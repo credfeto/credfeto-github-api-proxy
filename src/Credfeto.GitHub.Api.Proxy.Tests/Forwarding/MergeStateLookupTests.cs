@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Credfeto.GitHub.Api.Proxy.Forwarding;
 using FunFair.Test.Common;
+using FunFair.Test.Infrastructure.Mocks;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
@@ -58,7 +59,7 @@ public sealed class MergeStateLookupTests : TestBase
         string? state = await this.LookUpAsync(handler: handler, cancellationToken: this.CancellationToken());
 
         Assert.Null(state);
-        Assert.Equal(expected: [EVENT_UNSUCCESSFUL], actual: this._logger.EventIds);
+        Assert.Equal(expected: [EVENT_UNSUCCESSFUL], actual: this._logger.EventIds());
     }
 
     [Fact]
@@ -77,7 +78,7 @@ public sealed class MergeStateLookupTests : TestBase
         string? state = await this.LookUpAsync(handler: handler, cancellationToken: this.CancellationToken());
 
         Assert.Null(state);
-        Assert.Equal(expected: [EVENT_TIMED_OUT], actual: this._logger.EventIds);
+        Assert.Equal(expected: [EVENT_TIMED_OUT], actual: this._logger.EventIds());
     }
 
     [Fact]
@@ -90,8 +91,8 @@ public sealed class MergeStateLookupTests : TestBase
         string? state = await this.LookUpAsync(handler: handler, cancellationToken: this.CancellationToken());
 
         Assert.Null(state);
-        LogEntry entry = Assert.Single(this._logger.Entries);
-        Assert.Equal(expected: EVENT_FAILED, actual: entry.EventId);
+        CapturedLogEntry entry = Assert.Single(this._logger.Entries);
+        Assert.Equal(expected: EVENT_FAILED, actual: entry.EventId.Id);
         Assert.Contains(
             expectedSubstring: "connection refused",
             actualString: entry.Message,
@@ -109,7 +110,7 @@ public sealed class MergeStateLookupTests : TestBase
         string? state = await this.LookUpAsync(handler: handler, cancellationToken: this.CancellationToken());
 
         Assert.Null(state);
-        Assert.Equal(expected: [EVENT_FAILED], actual: this._logger.EventIds);
+        Assert.Equal(expected: [EVENT_FAILED], actual: this._logger.EventIds());
     }
 
     [Fact]

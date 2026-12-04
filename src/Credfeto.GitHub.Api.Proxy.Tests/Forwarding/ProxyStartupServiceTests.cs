@@ -7,6 +7,7 @@ using Credfeto.GitHub.Api.Proxy.Forwarding;
 using Credfeto.GitHub.Api.Proxy.Forwarding.Exceptions;
 using Credfeto.GitHub.Api.Proxy.Policy;
 using FunFair.Test.Common;
+using FunFair.Test.Infrastructure.Mocks;
 using Microsoft.Extensions.Configuration;
 using Xunit;
 
@@ -39,7 +40,7 @@ public sealed class ProxyStartupServiceTests : TestBase
             Assert.Equal(expected: "github-pat", actual: credential.GitHubPat);
             Assert.Equal(
                 expected: [EVENT_TRUSTING_FORWARDED_PROTO, EVENT_CREDENTIALS_LOADED],
-                actual: this._logger.EventIds
+                actual: this._logger.EventIds()
             );
             Assert.DoesNotContain(
                 expectedSubstring: "github-pat",
@@ -74,7 +75,7 @@ public sealed class ProxyStartupServiceTests : TestBase
 
             Assert.Equal(
                 expected: [EVENT_USING_PUBLIC_SCHEME, EVENT_CREDENTIALS_LOADED],
-                actual: this._logger.EventIds
+                actual: this._logger.EventIds()
             );
         }
         finally

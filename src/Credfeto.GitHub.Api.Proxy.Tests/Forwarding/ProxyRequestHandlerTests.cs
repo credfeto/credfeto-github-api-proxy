@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Credfeto.GitHub.Api.Proxy.Forwarding;
 using Credfeto.GitHub.Api.Proxy.Policy;
 using FunFair.Test.Common;
+using FunFair.Test.Infrastructure.Mocks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Time.Testing;
@@ -87,7 +88,7 @@ public sealed class ProxyRequestHandlerTests : TestBase
         Assert.Equal(expected: StatusCodes.Status200OK, actual: context.Response.StatusCode);
         Assert.Equal(expected: """{"status":"ok"}""", actual: ReadBody(responseBody));
         Assert.Empty(handler.Requests);
-        Assert.Equal(expected: EVENT_REQUEST_COMPLETED, actual: Assert.Single(this._logger.EventIds));
+        Assert.Equal(expected: EVENT_REQUEST_COMPLETED, actual: Assert.Single(this._logger.EventIds()));
     }
 
     [Fact]
@@ -112,8 +113,8 @@ public sealed class ProxyRequestHandlerTests : TestBase
         Assert.Equal(expected: UPSTREAM_ORIGIN + REPO_PATH + "/issues", actual: sent.Uri);
         Assert.Equal(expected: "token github-pat", actual: sent.Headers["Authorization"]);
 
-        LogEntry entry = Assert.Single(this._logger.Entries);
-        Assert.Equal(expected: EVENT_REQUEST_COMPLETED, actual: entry.EventId);
+        CapturedLogEntry entry = Assert.Single(this._logger.Entries);
+        Assert.Equal(expected: EVENT_REQUEST_COMPLETED, actual: entry.EventId.Id);
         Assert.Equal(expected: "GET " + REPO_PATH + "/issues -> 200", actual: entry.Message);
     }
 
@@ -298,7 +299,7 @@ public sealed class ProxyRequestHandlerTests : TestBase
         );
 
         Assert.Empty(handler.Requests);
-        Assert.Equal(expected: EVENT_REQUEST_COMPLETED, actual: Assert.Single(this._logger.EventIds));
+        Assert.Equal(expected: EVENT_REQUEST_COMPLETED, actual: Assert.Single(this._logger.EventIds()));
     }
 
     [Theory]
@@ -373,7 +374,7 @@ public sealed class ProxyRequestHandlerTests : TestBase
         Assert.Equal(expected: StatusCodes.Status401Unauthorized, actual: context.Response.StatusCode);
         Assert.Equal(expected: """{"message":"Authorization header required"}""", actual: ReadBody(responseBody));
         Assert.Empty(handler.Requests);
-        Assert.Equal(expected: EVENT_REQUEST_COMPLETED, actual: Assert.Single(this._logger.EventIds));
+        Assert.Equal(expected: EVENT_REQUEST_COMPLETED, actual: Assert.Single(this._logger.EventIds()));
     }
 
     [Fact]
@@ -488,8 +489,8 @@ public sealed class ProxyRequestHandlerTests : TestBase
             actual: blocked.GetProperty("reason").GetString()
         );
 
-        LogEntry entry = Assert.Single(this._logger.Entries);
-        Assert.Equal(expected: EVENT_GRAPHQL_REQUEST_COMPLETED, actual: entry.EventId);
+        CapturedLogEntry entry = Assert.Single(this._logger.Entries);
+        Assert.Equal(expected: EVENT_GRAPHQL_REQUEST_COMPLETED, actual: entry.EventId.Id);
         Assert.Equal(expected: "POST /graphql (mutation) -> 403", actual: entry.Message);
     }
 
@@ -509,7 +510,7 @@ public sealed class ProxyRequestHandlerTests : TestBase
         await this.HandleAsync(handler: handler, context: context, limits: ForwardingLimits.Default);
 
         _ = AssertBlocked(context: context, responseBody: responseBody, handler: handler);
-        Assert.Equal(expected: EVENT_REQUEST_COMPLETED, actual: Assert.Single(this._logger.EventIds));
+        Assert.Equal(expected: EVENT_REQUEST_COMPLETED, actual: Assert.Single(this._logger.EventIds()));
     }
 
     [Fact]
@@ -578,7 +579,7 @@ public sealed class ProxyRequestHandlerTests : TestBase
             comparisonType: StringComparison.Ordinal
         );
 
-        LogEntry entry = Assert.Single(this._logger.Entries);
+        CapturedLogEntry entry = Assert.Single(this._logger.Entries);
         Assert.Equal(expected: "POST /graphql (mutation:CreatePullRequest) -> 200", actual: entry.Message);
     }
 
@@ -603,7 +604,7 @@ public sealed class ProxyRequestHandlerTests : TestBase
         Assert.Equal(expected: StatusCodes.Status200OK, actual: context.Response.StatusCode);
         SentRequest sent = Assert.Single(handler.Requests);
         Assert.Equal(expected: body, actual: sent.Body);
-        Assert.Equal(expected: EVENT_REQUEST_COMPLETED, actual: Assert.Single(this._logger.EventIds));
+        Assert.Equal(expected: EVENT_REQUEST_COMPLETED, actual: Assert.Single(this._logger.EventIds()));
     }
 
     [Fact]
@@ -622,7 +623,7 @@ public sealed class ProxyRequestHandlerTests : TestBase
         await this.HandleAsync(handler: handler, context: context, limits: ForwardingLimits.Default);
 
         Assert.Single(handler.Requests);
-        Assert.Equal(expected: EVENT_REQUEST_COMPLETED, actual: Assert.Single(this._logger.EventIds));
+        Assert.Equal(expected: EVENT_REQUEST_COMPLETED, actual: Assert.Single(this._logger.EventIds()));
     }
 
     [Theory]
@@ -700,14 +701,14 @@ public sealed class ProxyRequestHandlerTests : TestBase
                 invoker: invoker,
                 limits: limits,
                 timeProvider: this._timeProvider,
-                logger: new CapturingLogger<MergeStateLookup>()
+                logger: this.GetTypedLogger<MergeStateLookup>()
             ),
             forwarder: new(
                 invoker: invoker,
                 cache: this._cache,
                 settings: Settings,
                 limits: limits,
-                logger: new CapturingLogger<GitHubForwarder>()
+                logger: this.GetTypedLogger<GitHubForwarder>()
             ),
             limits: limits,
             logger: this._logger
