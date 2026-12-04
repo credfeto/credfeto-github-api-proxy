@@ -231,12 +231,12 @@ public sealed partial class ProxyRequestHandler
     private async ValueTask<ParsedBody?> ReadBodyAsync(HttpContext context, RequestTarget target)
     {
         bool isJsonMediaType = IsJsonMediaType(context.Request.ContentType);
-        byte[]? bytes = await ReadBytesAsync(
+        ReadOnlyMemory<byte>? read = await ReadBytesAsync(
             context: context,
             limit: isJsonMediaType ? this._limits.MaxJsonRequestBytes : this._limits.MaxRawRequestBytes
         );
 
-        if (bytes is null)
+        if (read is not { } bytes)
         {
             await JsonResponseWriter.WriteMessageAsync(
                 context: context,
@@ -279,16 +279,19 @@ public sealed partial class ProxyRequestHandler
         );
     }
 
-    private static async ValueTask<byte[]?> ReadBytesAsync(HttpContext context, int limit)
+    // Returns the stream's own buffer rather than a copy of it; a declared Content-Length sizes it up front.
+    private static async ValueTask<ReadOnlyMemory<byte>?> ReadBytesAsync(HttpContext context, int limit)
     {
-        if (context.Request.ContentLength > limit)
+        long? contentLength = context.Request.ContentLength;
+
+        if (contentLength > limit)
         {
             return null;
         }
 
         try
         {
-            using MemoryStream buffer = new();
+            using MemoryStream buffer = new(capacity: (int)(contentLength ?? 0));
             byte[] chunk = new byte[StreamBuffers.COPY_BUFFER_BYTES];
             int read;
 
@@ -308,7 +311,7 @@ public sealed partial class ProxyRequestHandler
                 );
             }
 
-            return buffer.ToArray();
+            return new ReadOnlyMemory<byte>(array: buffer.GetBuffer(), start: 0, length: (int)buffer.Length);
         }
         catch (BadHttpRequestException exception) when (exception.StatusCode == StatusCodes.Status413PayloadTooLarge)
         {
@@ -317,7 +320,7 @@ public sealed partial class ProxyRequestHandler
         }
     }
 
-    private static JsonElement? ParseJson(byte[] bytes)
+    private static JsonElement? ParseJson(ReadOnlyMemory<byte> bytes)
     {
         try
         {
