@@ -249,6 +249,29 @@ Content-Type: application/json
 
 ###
 
+### BLOCKED: GraphQL mutation updateRefs (batch ref update, blocked even under an alias)
+# Expected: 403 {"message":"Operation blocked by proxy policy",...}
+POST {{proxyHost}}/graphql
+Authorization: Bearer {{proxyToken}}
+Content-Type: application/json
+
+{
+  "query": "mutation UpdateRefs($input: UpdateRefsInput!) { refs: updateRefs(input: $input) { clientMutationId } }",
+  "variables": {
+    "input": {
+      "repositoryId": "R_kgDOABCDEF",
+      "refUpdates": [
+        {
+          "name": "refs/heads/main",
+          "afterOid": "abc1234567890abcdef1234567890abcdef123456"
+        }
+      ]
+    }
+  }
+}
+
+###
+
 ### BLOCKED: merge a branch directly via REST (no pull request involved)
 # Expected: 403 {"message":"Operation blocked by proxy policy",...}
 POST {{proxyHost}}/repos/credfeto/credfeto-github-api-proxy/merges

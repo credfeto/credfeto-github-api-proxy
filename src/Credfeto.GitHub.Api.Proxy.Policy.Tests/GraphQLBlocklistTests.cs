@@ -203,6 +203,20 @@ public sealed class GraphQLBlocklistTests : TestBase
     [InlineData("mutation { createRef(input:{}) { ref { name } } }", "createRef")]
     [InlineData("mutation { updateRef(input:{}) { ref { name } } }", "updateRef")]
     [InlineData("mutation { deleteRef(input:{}) { clientMutationId } }", "deleteRef")]
+    [InlineData(
+        "mutation { updateRefs(input:{repositoryId:\"R_x\",refUpdates:[{name:\"refs/heads/main\",afterOid:\"abc\"}]}) { clientMutationId } }",
+        "updateRefs"
+    )]
+    [InlineData("mutation { harmless: updateRefs(input:{}) { clientMutationId } }", "updateRefs")]
+    [InlineData("mutation { updateRefs(input:{}) { clientMutationId }", "updateRefs")]
+    [InlineData(
+        "mutation { createLinkedBranch(input:{issueId:\"I_x\",oid:\"abc\"}) { linkedBranch { id } } }",
+        "createLinkedBranch"
+    )]
+    [InlineData(
+        "mutation { revertPullRequest(input:{pullRequestId:\"PR_x\"}) { revertPullRequest { number } } }",
+        "revertPullRequest"
+    )]
     [InlineData("mutation { mergeBranch(input:{}) { mergeCommit { oid } } }", "mergeBranch")]
     [InlineData(
         "mutation { updatePullRequestBranch(input:{pullRequestId:\"PR_x\"}) { pullRequest { id } } }",

@@ -15,8 +15,12 @@ public static partial class GraphQLBlocklist
     [
         GitObjectRule("createCommitOnBranch"),
         GitObjectRule("createRef"),
+        GitObjectRule("createLinkedBranch"),
+        // Before updateRef: an unparseable document is matched by substring, and should name the batch mutation.
+        GitObjectRule("updateRefs"),
         GitObjectRule("updateRef"),
         GitObjectRule("deleteRef"),
+        GitObjectRule("revertPullRequest"),
         new(
             MutationName: "mergeBranch",
             Reason: "GraphQL mutation 'mergeBranch' merges a branch directly without going through a pull request"

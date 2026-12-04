@@ -64,8 +64,11 @@ with no pull request/review involved, are blocked:
 | --- | --- |
 | `createCommitOnBranch` | Commits code directly via GraphQL |
 | `createRef` | Creates a branch or tag |
+| `createLinkedBranch` | Creates a branch linked to an issue |
 | `updateRef` | Advances a branch |
+| `updateRefs` | Advances, creates or deletes several branches or tags in one batch |
 | `deleteRef` | Deletes a branch or tag |
+| `revertPullRequest` | Creates a revert commit on a new branch |
 | `mergeBranch` | Merges a branch directly, with no pull request or review involved |
 | `updatePullRequestBranch` | Merges or rebases the base branch into a pull request branch, pushing new commits to it (any `updateMethod`) |
 
