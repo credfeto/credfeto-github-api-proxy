@@ -43,4 +43,4 @@ Startup code must log enough information to diagnose failures without an agent p
 - Log which configuration source is being used (e.g. `CREDENTIALS_FILE=/proxy/credentials.json`).
 - Log the number of credential pairs loaded on success.
 - Log the full error message and the relevant config value (file path, env var name) on every failure before exiting with a non-zero code.
-- Do **not** log credential values (tokens, PATs) — only metadata (file path, pair count, token prefix if needed for debugging).
+- Do **not** log credential values (tokens, PATs); log only metadata (file path, pair count, token prefix if needed for debugging).
