@@ -9,24 +9,16 @@ public static partial class ResponseCachePolicy
 
     private const string POST_METHOD = "POST";
 
-    private const string GRAPHQL_PATH = "/graphql";
-
-    public static bool IsCacheable(string method, string url, GraphQLRequest? graphQL)
+    // graphQL is non-null only for a POST the request handler recognised as a GraphQL request, so the handler alone
+    // decides which paths are GraphQL ones.
+    public static bool IsCacheable(string method, GraphQLRequest? graphQL)
     {
         if (StringComparer.Ordinal.Equals(x: method, y: GET_METHOD))
         {
             return true;
         }
 
-        return StringComparer.Ordinal.Equals(x: method, y: POST_METHOD)
-            && IsGraphQLPath(url)
-            && IsGraphQLQuery(graphQL);
-    }
-
-    private static bool IsGraphQLPath(string url)
-    {
-        return url.StartsWith(value: GRAPHQL_PATH, comparisonType: StringComparison.Ordinal)
-            && (url.Length == GRAPHQL_PATH.Length || url[GRAPHQL_PATH.Length] == '?');
+        return StringComparer.Ordinal.Equals(x: method, y: POST_METHOD) && IsGraphQLQuery(graphQL);
     }
 
     private static bool IsGraphQLQuery(GraphQLRequest? graphQL)

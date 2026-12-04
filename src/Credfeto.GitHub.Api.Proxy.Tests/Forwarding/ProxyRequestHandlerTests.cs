@@ -625,6 +625,33 @@ public sealed class ProxyRequestHandlerTests : TestBase
         Assert.Equal(expected: EVENT_REQUEST_COMPLETED, actual: Assert.Single(this._logger.EventIds));
     }
 
+    [Theory]
+    [InlineData("/graphql")]
+    [InlineData("/GraphQL/")]
+    public async Task AnswersARepeatedGraphQLQueryFromTheCacheOnAnyGraphQLPathAsync(string path)
+    {
+        using FakeUpstreamHandler handler = CreateUpstream();
+
+        for (int attempt = 0; attempt < 2; ++attempt)
+        {
+            await using MemoryStream responseBody = new();
+            DefaultHttpContext context = CreateAuthorizedContext(
+                method: "POST",
+                path: path,
+                body: """{"query":"{ viewer { login } }"}""",
+                contentType: JSON_MEDIA_TYPE,
+                responseBody: responseBody
+            );
+
+            await this.HandleAsync(handler: handler, context: context, limits: ForwardingLimits.Default);
+
+            Assert.Equal(expected: StatusCodes.Status200OK, actual: context.Response.StatusCode);
+            Assert.Equal(expected: UPSTREAM_BODY, actual: ReadBody(responseBody));
+        }
+
+        Assert.Single(handler.Requests);
+    }
+
     [Fact]
     public async Task DoesNotReadABodyDeclaredEmptyAsync()
     {

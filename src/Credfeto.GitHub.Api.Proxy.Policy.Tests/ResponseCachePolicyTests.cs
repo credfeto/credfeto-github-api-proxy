@@ -5,33 +5,29 @@ namespace Credfeto.GitHub.Api.Proxy.Policy.Tests;
 
 public sealed class ResponseCachePolicyTests : TestBase
 {
-    [Theory]
-    [InlineData("/repos/alice/myrepo/issues")]
-    [InlineData("/repos/alice/myrepo/actions/runs?per_page=10")]
-    [InlineData("/graphql")]
-    public static void GetIsCacheable(string url)
+    [Fact]
+    public static void GetIsCacheable()
     {
         Assert.True(
-            ResponseCachePolicy.IsCacheable(method: "GET", url: url, graphQL: null),
+            ResponseCachePolicy.IsCacheable(method: "GET", graphQL: null),
             userMessage: "GET should be cacheable"
         );
     }
 
     [Theory]
-    [InlineData("/graphql", "query { viewer { login } }")]
-    [InlineData("/graphql", "query ListIssues { repository { issues { nodes { number } } } }")]
-    [InlineData("/graphql", "  query { viewer { login } }")]
-    [InlineData("/graphql", "{ viewer { login } }")]
-    [InlineData("/graphql?foo=bar", "query { viewer { login } }")]
-    [InlineData("/graphql", "query { findMutationTests { id } }")]
-    [InlineData("/graphql", "query { items(filter: \"mutation test\") { id } }")]
-    [InlineData("/graphql", "mutations { x }")]
-    [InlineData("/graphql", "subscription_x { x }")]
-    [InlineData("/graphql", "# mutation\nquery A { viewer { login } } query B { viewer { name } }")]
-    public static void GraphQLQueryIsCacheable(string url, string query)
+    [InlineData("query { viewer { login } }")]
+    [InlineData("query ListIssues { repository { issues { nodes { number } } } }")]
+    [InlineData("  query { viewer { login } }")]
+    [InlineData("{ viewer { login } }")]
+    [InlineData("query { findMutationTests { id } }")]
+    [InlineData("query { items(filter: \"mutation test\") { id } }")]
+    [InlineData("mutations { x }")]
+    [InlineData("subscription_x { x }")]
+    [InlineData("# mutation\nquery A { viewer { login } } query B { viewer { name } }")]
+    public static void GraphQLQueryIsCacheable(string query)
     {
         Assert.True(
-            ResponseCachePolicy.IsCacheable(method: "POST", url: url, graphQL: GraphQLRequests.FromQuery(query)),
+            ResponseCachePolicy.IsCacheable(method: "POST", graphQL: GraphQLRequests.FromQuery(query)),
             userMessage: "GraphQL query should be cacheable"
         );
     }
@@ -53,40 +49,39 @@ public sealed class ResponseCachePolicyTests : TestBase
     public static void GraphQLMutationOrSubscriptionIsNotCacheable(string query)
     {
         Assert.False(
-            ResponseCachePolicy.IsCacheable(method: "POST", url: "/graphql", graphQL: GraphQLRequests.FromQuery(query)),
+            ResponseCachePolicy.IsCacheable(method: "POST", graphQL: GraphQLRequests.FromQuery(query)),
             userMessage: "Mutation or subscription should not be cacheable"
         );
     }
 
     [Theory]
-    [InlineData("POST", "/repos/alice/myrepo/issues", "{\"title\":\"bug\"}")]
-    [InlineData("POST", "/graphql/", "{\"query\":\"query { viewer { login } }\"}")]
-    [InlineData("POST", "/GRAPHQL", "{\"query\":\"query { viewer { login } }\"}")]
-    [InlineData("PATCH", "/repos/alice/myrepo/issues/1", "{\"state\":\"closed\"}")]
-    [InlineData("PUT", "/repos/alice/myrepo/issues/1", "{}")]
-    [InlineData("DELETE", "/repos/alice/myrepo/issues/1", "{}")]
-    [InlineData("get", "/repos/alice/myrepo/issues", "{}")]
-    [InlineData("post", "/graphql", "{\"query\":\"query { viewer { login } }\"}")]
-    [InlineData("POST", "/graphql", "null")]
-    [InlineData("POST", "/graphql", "\"raw-string\"")]
-    [InlineData("POST", "/graphql", "[{\"query\":\"query { viewer { login } }\"}]")]
-    [InlineData("POST", "/graphql", "{\"noQuery\":true}")]
-    [InlineData("POST", "/graphql", "{\"query\":42}")]
-    [InlineData("POST", "/graphql", "{\"query\":null}")]
-    public static void OtherRequestsAreNotCacheable(string method, string url, string body)
+    [InlineData("POST", "{\"title\":\"bug\"}")]
+    [InlineData("PATCH", "{\"state\":\"closed\"}")]
+    [InlineData("PUT", "{}")]
+    [InlineData("DELETE", "{}")]
+    [InlineData("get", "{}")]
+    [InlineData("post", "{\"query\":\"query { viewer { login } }\"}")]
+    [InlineData("PATCH", "{\"query\":\"query { viewer { login } }\"}")]
+    [InlineData("POST", "null")]
+    [InlineData("POST", "\"raw-string\"")]
+    [InlineData("POST", "[{\"query\":\"query { viewer { login } }\"}]")]
+    [InlineData("POST", "{\"noQuery\":true}")]
+    [InlineData("POST", "{\"query\":42}")]
+    [InlineData("POST", "{\"query\":null}")]
+    public static void OtherRequestsAreNotCacheable(string method, string body)
     {
         Assert.False(
-            ResponseCachePolicy.IsCacheable(method: method, url: url, graphQL: GraphQLRequests.FromJson(body)),
+            ResponseCachePolicy.IsCacheable(method: method, graphQL: GraphQLRequests.FromJson(body)),
             userMessage: "Request should not be cacheable"
         );
     }
 
     [Fact]
-    public static void PostGraphQLWithoutBodyIsNotCacheable()
+    public static void PostWithoutAGraphQLRequestIsNotCacheable()
     {
         Assert.False(
-            ResponseCachePolicy.IsCacheable(method: "POST", url: "/graphql", graphQL: null),
-            userMessage: "Missing body should not be cacheable"
+            ResponseCachePolicy.IsCacheable(method: "POST", graphQL: null),
+            userMessage: "A POST the handler did not recognise as GraphQL should not be cacheable"
         );
     }
 
@@ -96,7 +91,7 @@ public sealed class ResponseCachePolicyTests : TestBase
         GraphQLRequest body = GraphQLRequests.FromJson("{\"query\":\"query { a }\",\"query\":\"mutation { b }\"}");
 
         Assert.False(
-            ResponseCachePolicy.IsCacheable(method: "POST", url: "/graphql", graphQL: body),
+            ResponseCachePolicy.IsCacheable(method: "POST", graphQL: body),
             userMessage: "Last query value is a mutation"
         );
     }
