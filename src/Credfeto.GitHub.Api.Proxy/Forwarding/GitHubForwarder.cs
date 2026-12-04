@@ -197,6 +197,7 @@ public sealed class GitHubForwarder
                     StatusCode: (int)upstreamResponse.StatusCode,
                     Headers: ProxyHeaders.Collect(upstreamResponse),
                     Body: upstreamBody,
+                    ContentLength: upstreamResponse.Content.Headers.ContentLength,
                     Request: upstreamRequest
                 );
 
@@ -229,7 +230,7 @@ public sealed class GitHubForwarder
 
     private async Task WriteJsonResponseAsync(HttpContext context, Exchange exchange, Upstream upstream)
     {
-        using MemoryStream buffered = new();
+        using MemoryStream buffered = new(this.InitialRewriteCapacity(upstream));
         byte[] chunk = ArrayPool<byte>.Shared.Rent(StreamBuffers.COPY_BUFFER_BYTES);
 
         try
@@ -274,6 +275,15 @@ public sealed class GitHubForwarder
             upstream: upstream,
             rawBody: buffered.GetBuffer().AsMemory(start: 0, length: (int)buffered.Length)
         );
+    }
+
+    // A declared length that fits the rewrite limit sizes the buffer once; an absent or larger one (which overflows
+    // to streaming anyway) leaves it to grow, so an upstream header can never make it allocate past the limit.
+    private int InitialRewriteCapacity(Upstream upstream)
+    {
+        return upstream.ContentLength is { } length && length >= 0 && length <= this._limits.MaxRewriteBytes
+            ? (int)length
+            : 0;
     }
 
     private Task WriteRewrittenJsonAsync(
@@ -557,6 +567,7 @@ public sealed class GitHubForwarder
         int StatusCode,
         IReadOnlyDictionary<string, IReadOnlyList<string>> Headers,
         Stream Body,
+        long? ContentLength,
         HttpRequestMessage Request
     );
 }
