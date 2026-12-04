@@ -32,9 +32,12 @@ public static partial class ResponseCachePolicy
     {
         return body is { } json
             && GraphQLBlocklist.GetQuery(json) is { } query
-            && !MutationOrSubscription().IsMatch(query);
+            && (GraphQLMutationParser.ContainsOnlyQueries(query) ?? !MutationOrSubscription().IsMatch(query));
     }
 
+    // Only consulted when the document does not parse: a parsed document is cacheable only when every
+    // operation in it is a query, so a mutation after a comment, a fragment or another operation is never
+    // answered from the cache instead of reaching GitHub.
     // The JavaScript original's \s includes the byte-order mark and its \b is ASCII-only;
     // both are spelt out here so a BOM-prefixed or Unicode-suffixed mutation is never cached.
     [GeneratedRegex(

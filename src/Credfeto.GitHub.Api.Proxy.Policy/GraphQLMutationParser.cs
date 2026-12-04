@@ -35,6 +35,16 @@ internal static class GraphQLMutationParser
         return document is null ? null : CollectMutationRootFields(document);
     }
 
+    // Null when the document does not parse, so the caller can apply its own fallback.
+    public static bool? ContainsOnlyQueries(string query)
+    {
+        GraphQLDocument? document = TryParse(query);
+
+        return document
+            ?.Definitions.OfType<GraphQLOperationDefinition>()
+            .All(operation => operation.Operation == OperationType.Query);
+    }
+
     private static GraphQLDocument? TryParse(string query)
     {
         try

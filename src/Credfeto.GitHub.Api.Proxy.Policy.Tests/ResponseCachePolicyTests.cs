@@ -29,6 +29,7 @@ public sealed class ResponseCachePolicyTests : TestBase
     [InlineData("/graphql", "query { items(filter: \"mutation test\") { id } }")]
     [InlineData("/graphql", "mutations { x }")]
     [InlineData("/graphql", "subscription_x { x }")]
+    [InlineData("/graphql", "# mutation\nquery A { viewer { login } } query B { viewer { name } }")]
     public static void GraphQLQueryIsCacheable(string url, string query)
     {
         Assert.True(
@@ -47,6 +48,10 @@ public sealed class ResponseCachePolicyTests : TestBase
     [InlineData("\n\tmutation{x}")]
     [InlineData("mutationé { x }")]
     [InlineData("mutation")]
+    [InlineData("# create one\nmutation { createIssue(input:{}) { issue { number } } }")]
+    [InlineData("fragment F on Mutation { createIssue(input:{}) { issue { number } } } mutation { ...F }")]
+    [InlineData("query A { viewer { login } } mutation B { createIssue(input:{}) { issue { number } } }")]
+    [InlineData("query A { viewer { login } } subscription B { onIssueAdded { number } }")]
     public static void GraphQLMutationOrSubscriptionIsNotCacheable(string query)
     {
         Assert.False(
