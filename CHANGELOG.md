@@ -66,6 +66,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - GraphQL request bodies are parsed once per request and shared by every policy check
 ### Deprecated
 ### Removed
+- docker-publish.yml; the pre-release and release workflows build and publish the image
 ### Deployment Changes
 - Renamed GHCR image ghcr.io/credfeto/credfeto-github-api-proxy to ghcr.io/credfeto/github-api-proxy
 
