@@ -16,7 +16,6 @@ public sealed class GraphQLRequest
         this.Body = body;
         this.Query = query;
         this.Document = document;
-        this.MutationRootFields = document is null ? null : GraphQLMutationParser.CollectMutationRootFields(document);
     }
 
     public JsonElement Body { get; }
@@ -26,8 +25,11 @@ public sealed class GraphQLRequest
     // Null when there is no query or it does not parse, so each step applies its own substring fallback.
     internal GraphQLDocument? Document { get; }
 
-    // Null exactly when Document is null.
-    internal IReadOnlyList<GraphQLField>? MutationRootFields { get; }
+    // Null exactly when Document is null. Collected on first use, so a request no mutation check reads never pays for it.
+    internal IReadOnlyList<GraphQLField>? MutationRootFields
+    {
+        get => this.Document is null ? null : field ??= GraphQLMutationParser.CollectMutationRootFields(this.Document);
+    }
 
     public static GraphQLRequest Parse(in JsonElement body)
     {
