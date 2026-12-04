@@ -21,6 +21,8 @@ public sealed class ProxyHeadersTests : TestBase
         {
             ["Host"] = "localhost:3000",
             ["Authorization"] = "token proxy-token",
+            ["Proxy-Authorization"] = "Basic abc",
+            ["Cookie"] = "session=1",
             ["If-None-Match"] = "\"abc\"",
             ["X-Forwarded-For"] = "10.0.0.1",
             ["Accept-Encoding"] = "gzip",
