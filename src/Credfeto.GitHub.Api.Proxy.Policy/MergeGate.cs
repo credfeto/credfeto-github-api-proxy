@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Net.Http;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -14,8 +15,6 @@ namespace Credfeto.GitHub.Api.Proxy.Policy;
 public static partial class MergeGate
 {
     private const string MERGE_PULL_REQUEST_MUTATION = "mergePullRequest";
-
-    private const string PUT_METHOD = "PUT";
 
     private const string OWNER_GROUP = "owner";
 
@@ -51,7 +50,7 @@ public static partial class MergeGate
 
     public static MergeGateDecision CheckRest(string method, string path)
     {
-        if (!StringComparer.OrdinalIgnoreCase.Equals(x: method, y: PUT_METHOD))
+        if (!StringComparer.OrdinalIgnoreCase.Equals(x: method, y: HttpMethod.Put.Method))
         {
             return MergeGateDecision.NotGated;
         }

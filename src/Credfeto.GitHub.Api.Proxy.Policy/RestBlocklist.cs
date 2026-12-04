@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Net.Http;
 using System.Text.RegularExpressions;
 
 namespace Credfeto.GitHub.Api.Proxy.Policy;
@@ -13,38 +14,58 @@ public static partial class RestBlocklist
 
     private static readonly IReadOnlyList<RestBlockRule> Rules =
     [
-        new(Methods: ["POST"], Pattern: GitBlobs(), Reason: "Creating git blobs is a commit-building operation"),
-        new(Methods: ["POST"], Pattern: GitTrees(), Reason: "Creating git trees is a commit-building operation"),
-        new(Methods: ["POST"], Pattern: GitCommits(), Reason: "Creating git commits is a direct commit operation"),
         new(
-            Methods: ["POST", "PATCH", "DELETE"],
+            Methods: [HttpMethod.Post.Method],
+            Pattern: GitBlobs(),
+            Reason: "Creating git blobs is a commit-building operation"
+        ),
+        new(
+            Methods: [HttpMethod.Post.Method],
+            Pattern: GitTrees(),
+            Reason: "Creating git trees is a commit-building operation"
+        ),
+        new(
+            Methods: [HttpMethod.Post.Method],
+            Pattern: GitCommits(),
+            Reason: "Creating git commits is a direct commit operation"
+        ),
+        new(
+            Methods: [HttpMethod.Post.Method, HttpMethod.Patch.Method, HttpMethod.Delete.Method],
             Pattern: GitRefs(),
             Reason: "Mutating git refs advances or deletes branches/tags"
         ),
         new(
-            Methods: ["PUT"],
+            Methods: [HttpMethod.Put.Method],
             Pattern: Contents(),
             Reason: "PUT /contents creates or updates a file (commits to the repo)"
         ),
-        new(Methods: ["DELETE"], Pattern: Contents(), Reason: "DELETE /contents deletes a file (commits to the repo)"),
-        new(Methods: ["POST"], Pattern: GitReceivePack(), Reason: "git-receive-pack is the server side of git push"),
         new(
-            Methods: ["GET"],
+            Methods: [HttpMethod.Delete.Method],
+            Pattern: Contents(),
+            Reason: "DELETE /contents deletes a file (commits to the repo)"
+        ),
+        new(
+            Methods: [HttpMethod.Post.Method],
+            Pattern: GitReceivePack(),
+            Reason: "git-receive-pack is the server side of git push"
+        ),
+        new(
+            Methods: [HttpMethod.Get.Method],
             Pattern: ReceivePackAdvertisement(),
             Reason: "info/refs?service=git-receive-pack is the advertisement phase of git push"
         ),
         new(
-            Methods: ["POST"],
+            Methods: [HttpMethod.Post.Method],
             Pattern: Merges(),
             Reason: "POST /merges merges a branch directly without going through a pull request"
         ),
         new(
-            Methods: ["POST"],
+            Methods: [HttpMethod.Post.Method],
             Pattern: MergeUpstream(),
             Reason: "merge-upstream syncs a fork with its upstream without a pull request or review"
         ),
         new(
-            Methods: ["PUT"],
+            Methods: [HttpMethod.Put.Method],
             Pattern: UpdateBranch(),
             Reason: "PUT /pulls/:pull_number/update-branch merges or rebases the base branch into the pull request branch (pushes commits)"
         ),

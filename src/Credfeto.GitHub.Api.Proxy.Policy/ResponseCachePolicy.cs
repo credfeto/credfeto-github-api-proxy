@@ -1,24 +1,21 @@
 using System;
+using System.Net.Http;
 using System.Text.RegularExpressions;
 
 namespace Credfeto.GitHub.Api.Proxy.Policy;
 
 public static partial class ResponseCachePolicy
 {
-    private const string GET_METHOD = "GET";
-
-    private const string POST_METHOD = "POST";
-
     // graphQL is non-null only for a POST the request handler recognised as a GraphQL request, so the handler alone
     // decides which paths are GraphQL ones.
     public static bool IsCacheable(string method, GraphQLRequest? graphQL)
     {
-        if (StringComparer.Ordinal.Equals(x: method, y: GET_METHOD))
+        if (StringComparer.Ordinal.Equals(x: method, y: HttpMethod.Get.Method))
         {
             return true;
         }
 
-        return StringComparer.Ordinal.Equals(x: method, y: POST_METHOD) && IsGraphQLQuery(graphQL);
+        return StringComparer.Ordinal.Equals(x: method, y: HttpMethod.Post.Method) && IsGraphQLQuery(graphQL);
     }
 
     private static bool IsGraphQLQuery(GraphQLRequest? graphQL)

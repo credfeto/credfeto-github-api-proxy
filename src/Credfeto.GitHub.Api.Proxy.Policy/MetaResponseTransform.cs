@@ -1,4 +1,5 @@
 using System;
+using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 
@@ -15,8 +16,6 @@ public static class MetaResponseTransform
     private const string INSTALLED_VERSION_PROPERTY = "installed_version";
 
     private const string META_PATH = "/meta";
-
-    private const string GET_METHOD = "GET";
 
     private const string META_PATH_WITH_QUERY = META_PATH + "?";
 
@@ -35,7 +34,7 @@ public static class MetaResponseTransform
     // Matches on the path alone, ignoring any query string, as the original did.
     public static bool AppliesTo(string method, string pathAndQuery)
     {
-        return StringComparer.Ordinal.Equals(x: method, y: GET_METHOD)
+        return StringComparer.Ordinal.Equals(x: method, y: HttpMethod.Get.Method)
             && (
                 StringComparer.Ordinal.Equals(x: pathAndQuery, y: META_PATH)
                 || pathAndQuery.StartsWith(value: META_PATH_WITH_QUERY, comparisonType: StringComparison.Ordinal)
