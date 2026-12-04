@@ -196,12 +196,10 @@ public sealed class EndToEndSmokeTests : TestBase
         AssertMergeStateLookup(Assert.Single(upstream.Requests));
     }
 
-    [Theory]
-    [InlineData("CLEAN", true)]
-    [InlineData("BLOCKED", false)]
-    public async Task GatesAGraphQLMergeOnTheMergeStateAsync(string mergeState, bool expectForwarded)
+    [Fact]
+    public async Task ForwardsAGraphQLMergeOfAMergeablePullRequestAsync()
     {
-        FakeUpstreamHandler upstream = CreateUpstream(mergeState: mergeState);
+        FakeUpstreamHandler upstream = CreateUpstream(mergeState: "CLEAN");
         await using RunningProxy proxy = await this.StartAsync(upstream);
 
         using HttpResponseMessage response = await proxy.SendAsync(
@@ -211,19 +209,28 @@ public sealed class EndToEndSmokeTests : TestBase
             cancellationToken: this.CancellationToken()
         );
 
-        AssertMergeStateLookup(upstream.Requests[0]);
+        await AssertForwardedAsync(response: response);
 
-        if (expectForwarded)
-        {
-            await AssertForwardedAsync(response: response);
-            Assert.Equal(expected: 2, actual: upstream.Requests.Count);
-            Assert.Equal(expected: GRAPHQL_MERGE_BODY, actual: upstream.Requests[1].Body);
-        }
-        else
-        {
-            Assert.Equal(expected: HttpStatusCode.Forbidden, actual: response.StatusCode);
-            Assert.Single(upstream.Requests);
-        }
+        Assert.Equal(expected: 2, actual: upstream.Requests.Count);
+        AssertMergeStateLookup(upstream.Requests[0]);
+        Assert.Equal(expected: GRAPHQL_MERGE_BODY, actual: upstream.Requests[1].Body);
+    }
+
+    [Fact]
+    public async Task RefusesAGraphQLMergeOfAPullRequestThatIsNotMergeableAsync()
+    {
+        FakeUpstreamHandler upstream = CreateUpstream(mergeState: "BLOCKED");
+        await using RunningProxy proxy = await this.StartAsync(upstream);
+
+        using HttpResponseMessage response = await proxy.SendAsync(
+            method: "POST",
+            path: "/graphql",
+            body: GRAPHQL_MERGE_BODY,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: HttpStatusCode.Forbidden, actual: response.StatusCode);
+        AssertMergeStateLookup(Assert.Single(upstream.Requests));
     }
 
     private static async Task AssertForwardedAsync(HttpResponseMessage response)
