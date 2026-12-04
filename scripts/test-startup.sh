@@ -16,9 +16,33 @@
 
 set -eu
 
-if [ "$#" -lt 1 ]; then
-  echo "Usage: $0 <server-binary> [<passed-marker-file>]" >&2
+die() {
+  if [ -t 2 ]; then
+    printf '\n\033[31m✗\033[0m %s\n' "$*" >&2
+  else
+    printf '\n✗ %s\n' "$*" >&2
+  fi
   exit 1
+}
+
+success() {
+  if [ -t 1 ]; then
+    printf '\n\033[32m✓\033[0m %s\n' "$*"
+  else
+    printf '\n✓ %s\n' "$*"
+  fi
+}
+
+info() {
+  if [ -t 1 ]; then
+    printf '\n\033[32m→\033[0m %s\n' "$*"
+  else
+    printf '\n→ %s\n' "$*"
+  fi
+}
+
+if [ "$#" -lt 1 ]; then
+  die "Usage: $0 <server-binary> [<passed-marker-file>]"
 fi
 
 SERVER="$1"
@@ -31,23 +55,28 @@ STARTUP_POLL_INTERVAL=0.5
 PASS=0
 FAIL=0
 
+# record_failure <message> <captured-output-file>
+# Reports a failed test with the server output it captured.
+record_failure() {
+  info "FAIL: $1 -- captured output follows"
+  cat "$2" || true
+  FAIL=$((FAIL + 1))
+}
+
 # assert_exits_with <label> <expected-exit-code> <command...>
 # Runs the server and checks that it exits with the given code.
 assert_exits_with() {
   label="$1"
   expected_code="$2"
   shift 2
-  printf "  Testing: %s ... " "$label"
+  info "Testing: $label"
   actual_code=0
   timeout 10 "$@" >"$WORK_DIR/output.log" 2>&1 || actual_code=$?
   if [ "$actual_code" -eq "$expected_code" ]; then
-    echo "PASS (exit $actual_code)"
+    success "PASS: $label (exit $actual_code)"
     PASS=$((PASS + 1))
   else
-    echo "FAIL (expected exit $expected_code, got $actual_code)"
-    echo "  -- captured output --"
-    cat "$WORK_DIR/output.log" || true
-    FAIL=$((FAIL + 1))
+    record_failure "$label (expected exit $expected_code, got $actual_code)" "$WORK_DIR/output.log"
   fi
 }
 
@@ -56,7 +85,7 @@ assert_exits_with() {
 assert_starts_ok() {
   label="$1"
   shift
-  printf "  Testing: %s ... " "$label"
+  info "Testing: $label"
   log="$WORK_DIR/startup.log"
 
   "$@" >"$log" 2>&1 &
@@ -80,19 +109,14 @@ assert_starts_ok() {
   wait "$app_pid" 2>/dev/null || true
 
   if [ "$found" -eq 1 ]; then
-    echo "PASS"
+    success "PASS: $label"
     PASS=$((PASS + 1))
   else
-    echo "FAIL (/ping did not answer)"
-    echo "  -- captured output --"
-    cat "$log" || true
-    FAIL=$((FAIL + 1))
+    record_failure "$label (/ping did not answer)" "$log"
   fi
 }
 
-echo "=== Startup tests ==="
-echo ""
-echo "--- Failure cases (server should NOT start) ---"
+info "Startup tests: failure cases (server should NOT start)"
 
 assert_exits_with \
   "No CREDENTIALS_FILE env var" 1 \
@@ -123,23 +147,21 @@ assert_exits_with \
   "proxyToken matches githubPat" 5 \
   env CREDENTIALS_FILE="$WORK_DIR/collision.json" "$SERVER"
 
-echo ""
-echo "--- Success case (server SHOULD start) ---"
+info "Startup tests: success case (server SHOULD start)"
 
 printf '[{"proxyToken":"fake-proxy-token-abc123","githubPat":"ghp_realValidToken456xyz"}]' >"$WORK_DIR/valid.json"
 assert_starts_ok \
   "Valid credentials file" \
   env CREDENTIALS_FILE="$WORK_DIR/valid.json" PORT="$SUCCESS_PORT" "$SERVER"
 
-echo ""
-echo "=== Results: $PASS passed, $FAIL failed ==="
-
 chmod 600 "$WORK_DIR/unreadable.json"
 rm -rf "$WORK_DIR"
 
 if [ "$FAIL" -gt 0 ]; then
-  exit 1
+  die "Startup tests: $PASS passed, $FAIL failed"
 fi
+
+success "Startup tests: $PASS passed, $FAIL failed"
 
 if [ -n "$PASSED_MARKER" ]; then
   : >"$PASSED_MARKER"
