@@ -382,8 +382,8 @@ error and exits with a code that says why:
 | 4         | The credentials file is empty or not a list of pairs    |
 | 5         | A `proxyToken` is the same as a real `githubPat`        |
 
-The Docker build runs `scripts/test-startup.sh` against the published binary
-and fails if any of these codes change. Any other startup failure exits with 1.
+`scripts/test-startup.sh` checks these exit codes against a published binary.
+Any other startup failure exits with 1.
 
 ### Build and run
 
