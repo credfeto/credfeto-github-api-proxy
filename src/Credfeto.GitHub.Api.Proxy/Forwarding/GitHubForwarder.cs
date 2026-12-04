@@ -290,25 +290,28 @@ public sealed class GitHubForwarder
             ? MetaResponseTransform.InjectInstalledVersion(rawBody)
             : rawBody;
 
-        CachedResponse response = new(
-            StatusCode: upstream.StatusCode,
-            Headers: ProxyHeaders.Rewrite(headers: upstream.Headers, proxyOrigin: exchange.ProxyOrigin),
-            Body: ApiUrlRewriter.RewriteJsonBody(
-                body: transformed,
-                proxyOrigin: exchange.ProxyOrigin,
-                graphQL: exchange.Request.GraphQL
-            )
+        ReadOnlyMemory<byte> body = ApiUrlRewriter.RewriteJsonBody(
+            body: transformed,
+            proxyOrigin: exchange.ProxyOrigin,
+            graphQL: exchange.Request.GraphQL
         );
 
         // Bodies too large to keep in memory are still rewritten and served, just not stored.
-        if (
-            exchange.CacheKey is not null
-            && IsSuccess(upstream.StatusCode)
-            && rawBody.Length <= this._limits.MaxCacheBytes
-        )
+        string? cacheKey =
+            IsSuccess(upstream.StatusCode) && rawBody.Length <= this._limits.MaxCacheBytes ? exchange.CacheKey : null;
+
+        // A body nothing edited is still a slice of the read buffer, which can be up to twice its length; the cache
+        // counts only the body's length, so what it keeps must be an exact copy.
+        CachedResponse response = new(
+            StatusCode: upstream.StatusCode,
+            Headers: ProxyHeaders.Rewrite(headers: upstream.Headers, proxyOrigin: exchange.ProxyOrigin),
+            Body: cacheKey is not null && body.Equals(rawBody) ? body.ToArray() : body
+        );
+
+        if (cacheKey is not null)
         {
             this._cache.Store(
-                key: exchange.CacheKey,
+                key: cacheKey,
                 response: response,
                 etag: ProxyHeaders.SingleValue(headers: upstream.Headers, name: ProxyHeaders.ETAG)
             );

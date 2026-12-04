@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -195,6 +196,38 @@ public sealed class GitHubForwarderTests : TestBase
         }
 
         Assert.Equal(expected: 2, actual: handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task CachesAnUneditedBodyInAnArrayOfExactlyItsLengthAsync()
+    {
+        const string body = """{"id":1}""";
+        using FakeUpstreamHandler handler = new(static (_, _) => Task.FromResult(Json(HttpStatusCode.OK, body)));
+        await using MemoryStream responseBody = new();
+
+        await this.ForwardAsync(
+            handler: handler,
+            context: CreateContext(method: "GET", responseBody: responseBody),
+            request: Get(REPO_PATH),
+            limits: ForwardingLimits.Default
+        );
+
+        string key = ResponseCacheKey.Build(
+            method: "GET",
+            url: REPO_PATH,
+            bodyHash: RequestBodyHash.Compute([]),
+            callerId: Credential.ProxyToken,
+            proxyOrigin: "http://" + HOST
+        );
+        CachedResponse? cached = this._cache.GetCachedResponse(key);
+
+        Assert.NotNull(cached);
+        Assert.Equal(expected: body, actual: Encoding.UTF8.GetString(cached.Body.Span));
+        Assert.True(
+            MemoryMarshal.TryGetArray(memory: cached.Body, out ArraySegment<byte> segment),
+            userMessage: "The cached body should be backed by an array"
+        );
+        Assert.Equal(expected: cached.Body.Length, actual: segment.Array?.Length);
     }
 
     [Fact]
