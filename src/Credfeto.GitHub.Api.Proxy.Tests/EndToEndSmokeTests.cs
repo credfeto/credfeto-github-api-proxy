@@ -247,7 +247,7 @@ public sealed class EndToEndSmokeTests : TestBase
         );
     }
 
-    // The merge state lookup is the only upstream request the proxy sends with its own body rather than the client's.
+    // The merge state lookup is the only upstream request that asks for mergeStateStatus; no client request here does.
     private static FakeUpstreamHandler CreateUpstream(string? mergeState)
     {
         string lookupBody = mergeState is null
@@ -259,17 +259,26 @@ public sealed class EndToEndSmokeTests : TestBase
                 + "\"}}}";
 
         return new(
-            (request, _) =>
-                Task.FromResult(
-                    new HttpResponseMessage(HttpStatusCode.OK)
-                    {
-                        Content = new StringContent(
-                            content: request.Content is StringContent ? lookupBody : UPSTREAM_BODY,
-                            encoding: Encoding.UTF8,
-                            mediaType: JSON_MEDIA_TYPE
-                        ),
-                    }
-                )
+            async (request, cancellationToken) =>
+            {
+                string requestBody = request.Content is null
+                    ? string.Empty
+                    : await request.Content.ReadAsStringAsync(cancellationToken);
+
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        content: requestBody.Contains(
+                            value: "mergeStateStatus",
+                            comparisonType: StringComparison.Ordinal
+                        )
+                            ? lookupBody
+                            : UPSTREAM_BODY,
+                        encoding: Encoding.UTF8,
+                        mediaType: JSON_MEDIA_TYPE
+                    ),
+                };
+            }
         );
     }
 
