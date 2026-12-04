@@ -1,5 +1,4 @@
 using System;
-using System.Net.Http;
 using Credfeto.GitHub.Api.Proxy.Forwarding;
 using Credfeto.GitHub.Api.Proxy.Json;
 using Credfeto.GitHub.Api.Proxy.Policy;
@@ -37,9 +36,7 @@ public static class ServiceRegistration
                 etagStore: services.GetRequiredService<InMemoryExpiringCache<ETagEntry>>(),
                 responseStore: services.GetRequiredService<InMemoryExpiringCache<CachedResponse>>()
             ))
-            .AddSingleton<HttpMessageInvoker>(static services =>
-                UpstreamClient.Create(services.GetRequiredService<TimeProvider>())
-            )
+            .AddUpstreamClient()
             .AddSingleton<CredentialStore>()
             .AddSingleton<MergeStateLookup>()
             .AddSingleton<GitHubForwarder>()

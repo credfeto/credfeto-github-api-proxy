@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Credfeto.GitHub.Api.Proxy.Forwarding;
 using FunFair.Test.Common;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
@@ -17,11 +18,36 @@ public sealed class UpstreamClientTests : TestBase
     private readonly FakeTimeProvider _timeProvider = new();
 
     [Fact]
-    public void CreatesAnInvoker()
+    public void ConnectionHandlerPassesRedirectsCookiesAndCompressionThrough()
     {
-        using HttpMessageInvoker invoker = UpstreamClient.Create(this._timeProvider);
+        using SocketsHttpHandler handler = UpstreamClient.CreateConnectionHandler();
+
+        Assert.False(handler.AllowAutoRedirect, userMessage: "Redirects should be passed through");
+        Assert.False(handler.UseCookies, userMessage: "Cookies should not be kept");
+        Assert.Equal(expected: DecompressionMethods.None, actual: handler.AutomaticDecompression);
+        Assert.Equal(expected: UpstreamClient.ConnectTimeout, actual: handler.ConnectTimeout);
+    }
+
+    [Fact]
+    public void ContainerOwnsAndDisposesTheHandlerChain()
+    {
+        ServiceProvider provider = new ServiceCollection()
+            .AddSingleton<TimeProvider>(this._timeProvider)
+            .AddUpstreamClient()
+            .BuildServiceProvider();
+
+        HttpMessageInvoker invoker = provider.GetRequiredService<HttpMessageInvoker>();
+        SocketsHttpHandler connectionHandler = provider.GetRequiredService<SocketsHttpHandler>();
 
         Assert.NotNull(invoker);
+        Assert.Same(
+            expected: connectionHandler,
+            actual: provider.GetRequiredService<ResponseHeadersTimeoutHandler>().InnerHandler
+        );
+
+        provider.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() => connectionHandler.ConnectTimeout = TimeSpan.FromSeconds(1));
     }
 
     [Fact]
