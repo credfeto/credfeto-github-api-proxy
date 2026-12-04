@@ -129,7 +129,10 @@ public sealed class MergeGateTests : TestBase
     [Fact]
     public static void CheckGraphQLGatesAMergeMutation()
     {
-        Assert.NotEqual(expected: MergeGateDecision.NotGated, actual: MergeGate.CheckGraphQL(QueryBody(INLINE_MERGE)));
+        Assert.NotEqual(
+            expected: MergeGateDecision.NotGated,
+            actual: MergeGate.CheckGraphQL(GraphQLRequests.FromQuery(INLINE_MERGE))
+        );
     }
 
     [Theory]
@@ -139,7 +142,10 @@ public sealed class MergeGateTests : TestBase
     [InlineData("query { viewer { login } }")]
     public static void CheckGraphQLDoesNotGateNonMergeOperations(string query)
     {
-        Assert.Equal(expected: MergeGateDecision.NotGated, actual: MergeGate.CheckGraphQL(QueryBody(query)));
+        Assert.Equal(
+            expected: MergeGateDecision.NotGated,
+            actual: MergeGate.CheckGraphQL(GraphQLRequests.FromQuery(query))
+        );
     }
 
     [Theory]
@@ -148,7 +154,10 @@ public sealed class MergeGateTests : TestBase
     [InlineData("[]")]
     public static void CheckGraphQLDoesNotGateANonObjectBody(string json)
     {
-        Assert.Equal(expected: MergeGateDecision.NotGated, actual: MergeGate.CheckGraphQL(Request(json)));
+        Assert.Equal(
+            expected: MergeGateDecision.NotGated,
+            actual: MergeGate.CheckGraphQL(GraphQLRequests.FromJson(json))
+        );
     }
 
     [Theory]
@@ -162,14 +171,17 @@ public sealed class MergeGateTests : TestBase
     {
         Assert.NotEqual(
             expected: MergeGateDecision.NotGated,
-            actual: MergeGate.CheckGraphQL(Body(query: query, operationName: "DoIt"))
+            actual: MergeGate.CheckGraphQL(GraphQLRequests.FromQuery(query: query, operationName: "DoIt"))
         );
     }
 
     [Fact]
     public static void ExtractsThePullRequestIdFromTheVariableBoundToInput()
     {
-        GraphQLRequest body = Body(query: MUTATION_VAR_INPUT, variables: Variables("input", "PR_kwABC"));
+        GraphQLRequest body = GraphQLRequests.FromQuery(
+            query: MUTATION_VAR_INPUT,
+            variables: Variables("input", "PR_kwABC")
+        );
 
         Assert.Equal(expected: "PR_kwABC", actual: LookedUpPullRequestId(body));
     }
@@ -183,13 +195,13 @@ public sealed class MergeGateTests : TestBase
     )]
     public static void ExtractsThePullRequestIdFromAnInlineInput(string query)
     {
-        Assert.Equal(expected: "PR_kwABC", actual: LookedUpPullRequestId(QueryBody(query)));
+        Assert.Equal(expected: "PR_kwABC", actual: LookedUpPullRequestId(GraphQLRequests.FromQuery(query)));
     }
 
     [Fact]
     public static void DoesNotTrustAnUnreferencedVariablesInput()
     {
-        GraphQLRequest body = Body(
+        GraphQLRequest body = GraphQLRequests.FromQuery(
             query: "mutation { mergePullRequest(input: {pullRequestId: \"PR_REAL_TARGET\"}) { clientMutationId } }",
             variables: Variables("input", "PR_DECOY_CLEAN")
         );
@@ -205,7 +217,7 @@ public sealed class MergeGateTests : TestBase
             ["input"] = new JsonObject { ["pullRequestId"] = "PR_DECOY_CLEAN" },
             ["x"] = new JsonObject { ["pullRequestId"] = "PR_REAL_TARGET" },
         };
-        GraphQLRequest body = Body(
+        GraphQLRequest body = GraphQLRequests.FromQuery(
             query: "mutation($x: MergePullRequestInput!) { mergePullRequest(input: $x) { pullRequest { merged } } }",
             variables: variables
         );
@@ -228,7 +240,7 @@ public sealed class MergeGateTests : TestBase
     [InlineData("[]")]
     public static void FailsClosedWhenTheVariablePullRequestIdCannotBeResolved(string json)
     {
-        Assert.Null(LookedUpPullRequestId(Request(json)));
+        Assert.Null(LookedUpPullRequestId(GraphQLRequests.FromJson(json)));
     }
 
     [Theory]
@@ -245,7 +257,7 @@ public sealed class MergeGateTests : TestBase
     [InlineData("mutation { mergePullRequest(input: {clientMutationId: \"\\")]
     public static void FailsClosedWhenTheInlinePullRequestIdCannotBeResolved(string query)
     {
-        AssertFailsClosed(QueryBody(query));
+        AssertFailsClosed(GraphQLRequests.FromQuery(query));
     }
 
     [Theory]
@@ -263,7 +275,7 @@ public sealed class MergeGateTests : TestBase
     )]
     public static void DoesNotLetADecoyPullRequestIdShadowTheRealField(string query)
     {
-        Assert.Equal(expected: "PR_REAL_TARGET", actual: LookedUpPullRequestId(QueryBody(query)));
+        Assert.Equal(expected: "PR_REAL_TARGET", actual: LookedUpPullRequestId(GraphQLRequests.FromQuery(query)));
     }
 
     [Theory]
@@ -285,7 +297,7 @@ public sealed class MergeGateTests : TestBase
     [InlineData("mutation { mergePullRequest(input:{pullRequestId:\"PR_REAL\\u005FTARGET\"}){clientMutationId} }")]
     public static void ReadsTheCallGitHubWouldRunNotOneHiddenInACommentOrString(string query)
     {
-        Assert.Equal(expected: "PR_REAL_TARGET", actual: LookedUpPullRequestId(QueryBody(query)));
+        Assert.Equal(expected: "PR_REAL_TARGET", actual: LookedUpPullRequestId(GraphQLRequests.FromQuery(query)));
     }
 
     [Theory]
@@ -302,14 +314,14 @@ public sealed class MergeGateTests : TestBase
     [InlineData("mutation { mergePullRequest,(input:{pullRequestId:\"PR_x\"}){clientMutationId} ")]
     public static void FailsClosedWhenTheCallIsAmbiguousOrUnparseable(string query)
     {
-        AssertFailsClosed(QueryBody(query));
+        AssertFailsClosed(GraphQLRequests.FromQuery(query));
     }
 
     [Fact]
     public static void CheckGraphQLBlocksAMergeHiddenBehindAComma()
     {
         MergeGateDecision decision = MergeGate.CheckGraphQL(
-            QueryBody(
+            GraphQLRequests.FromQuery(
                 "# mergePullRequest(input:{pullRequestId:\"PR_DECOY_CLEAN\"})\nmutation { mergePullRequest,(input:{pullRequestId:\"PR_REAL_TARGET\"}){clientMutationId} }"
             )
         );
@@ -322,7 +334,7 @@ public sealed class MergeGateTests : TestBase
     public static void CheckGraphQLDoesNotGateOtherOperations()
     {
         MergeGateDecision decision = MergeGate.CheckGraphQL(
-            QueryBody("mutation { addComment(input:{}) { clientMutationId } }")
+            GraphQLRequests.FromQuery("mutation { addComment(input:{}) { clientMutationId } }")
         );
 
         Assert.Equal(expected: MergeGateDecision.NotGated, actual: decision);
@@ -331,7 +343,7 @@ public sealed class MergeGateTests : TestBase
     [Fact]
     public static void CheckGraphQLLooksUpTheMergeStateById()
     {
-        MergeGateDecision decision = MergeGate.CheckGraphQL(QueryBody(INLINE_MERGE));
+        MergeGateDecision decision = MergeGate.CheckGraphQL(GraphQLRequests.FromQuery(INLINE_MERGE));
 
         Assert.Equal(expected: MergeGateAction.LookUpMergeState, actual: decision.Action);
         Assert.Null(decision.Reason);
@@ -344,7 +356,7 @@ public sealed class MergeGateTests : TestBase
     [Fact]
     public static void CheckGraphQLFailsClosedWhenThePullRequestCannotBeDetermined()
     {
-        MergeGateDecision decision = MergeGate.CheckGraphQL(QueryBody(MUTATION_VAR_INPUT));
+        MergeGateDecision decision = MergeGate.CheckGraphQL(GraphQLRequests.FromQuery(MUTATION_VAR_INPUT));
 
         Assert.Equal(expected: MergeGateAction.Block, actual: decision.Action);
         Assert.Equal(expected: UNDETERMINED_REASON, actual: decision.Reason);
@@ -394,30 +406,6 @@ public sealed class MergeGateTests : TestBase
         return new() { [name] = new JsonObject { ["pullRequestId"] = pullRequestId } };
     }
 
-    private static GraphQLRequest QueryBody(string query)
-    {
-        return Body(query: query, operationName: null);
-    }
-
-    private static GraphQLRequest Body(string query, string? operationName)
-    {
-        JsonObject body = new() { ["query"] = query };
-
-        if (operationName is not null)
-        {
-            body["operationName"] = operationName;
-        }
-
-        return Request(body.ToJsonString());
-    }
-
-    private static GraphQLRequest Body(string query, JsonObject variables)
-    {
-        JsonObject body = new() { ["query"] = query, ["variables"] = variables };
-
-        return Request(body.ToJsonString());
-    }
-
     private static string? LookedUpPullRequestId(GraphQLRequest request)
     {
         MergeGateDecision decision = MergeGate.CheckGraphQL(request);
@@ -438,15 +426,8 @@ public sealed class MergeGateTests : TestBase
         Assert.Equal(expected: UNDETERMINED_REASON, actual: decision.Reason);
     }
 
-    private static GraphQLRequest Request(string json)
-    {
-        return GraphQLRequest.Parse(Parse(json));
-    }
-
     private static JsonElement Parse(string json)
     {
-        using JsonDocument document = JsonDocument.Parse(json);
-
-        return document.RootElement.Clone();
+        return JsonElement.Parse(json);
     }
 }

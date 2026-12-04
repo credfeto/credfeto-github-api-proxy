@@ -1,5 +1,3 @@
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using FunFair.Test.Common;
 using Xunit;
 
@@ -56,7 +54,7 @@ public sealed class AllowedOperationsTests : TestBase
     [InlineData("mutation { disablePullRequestAutoMerge(input:{pullRequestId:\"PR_x\"}) { clientMutationId } }")]
     public static void GraphQLOperationPassesEveryPolicyCheck(string query)
     {
-        GraphQLRequest body = QueryBody(query);
+        GraphQLRequest body = GraphQLRequests.FromQuery(query);
 
         BlockResult blocklist = GraphQLBlocklist.Check(body);
 
@@ -66,14 +64,5 @@ public sealed class AllowedOperationsTests : TestBase
         MergeGateDecision mergeGate = MergeGate.CheckGraphQL(body);
 
         Assert.Equal(expected: MergeGateDecision.NotGated, actual: mergeGate);
-    }
-
-    private static GraphQLRequest QueryBody(string query)
-    {
-        JsonObject body = new() { ["query"] = query };
-
-        using JsonDocument document = JsonDocument.Parse(body.ToJsonString());
-
-        return GraphQLRequest.Parse(document.RootElement.Clone());
     }
 }

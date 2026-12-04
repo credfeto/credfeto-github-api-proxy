@@ -1,7 +1,5 @@
 using System;
 using System.Text;
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using FunFair.Test.Common;
 using Xunit;
 
@@ -243,16 +241,7 @@ public sealed class ApiUrlRewriterAdminMergeMaskTests : TestBase
 
     private static GraphQLRequest? Request(string? graphQLQuery)
     {
-        if (graphQLQuery is null)
-        {
-            return null;
-        }
-
-        JsonObject body = new() { ["query"] = graphQLQuery };
-
-        using JsonDocument document = JsonDocument.Parse(body.ToJsonString());
-
-        return GraphQLRequest.Parse(document.RootElement.Clone());
+        return graphQLQuery is null ? null : GraphQLRequests.FromQuery(graphQLQuery);
     }
 
     private static string Nested(int depth, string value)

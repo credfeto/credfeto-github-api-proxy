@@ -1,5 +1,3 @@
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using FunFair.Test.Common;
 using Xunit;
 
@@ -33,7 +31,7 @@ public sealed class ResponseCachePolicyTests : TestBase
     public static void GraphQLQueryIsCacheable(string url, string query)
     {
         Assert.True(
-            ResponseCachePolicy.IsCacheable(method: "POST", url: url, graphQL: QueryBody(query)),
+            ResponseCachePolicy.IsCacheable(method: "POST", url: url, graphQL: GraphQLRequests.FromQuery(query)),
             userMessage: "GraphQL query should be cacheable"
         );
     }
@@ -55,7 +53,7 @@ public sealed class ResponseCachePolicyTests : TestBase
     public static void GraphQLMutationOrSubscriptionIsNotCacheable(string query)
     {
         Assert.False(
-            ResponseCachePolicy.IsCacheable(method: "POST", url: "/graphql", graphQL: QueryBody(query)),
+            ResponseCachePolicy.IsCacheable(method: "POST", url: "/graphql", graphQL: GraphQLRequests.FromQuery(query)),
             userMessage: "Mutation or subscription should not be cacheable"
         );
     }
@@ -78,7 +76,7 @@ public sealed class ResponseCachePolicyTests : TestBase
     public static void OtherRequestsAreNotCacheable(string method, string url, string body)
     {
         Assert.False(
-            ResponseCachePolicy.IsCacheable(method: method, url: url, graphQL: Parse(body)),
+            ResponseCachePolicy.IsCacheable(method: method, url: url, graphQL: GraphQLRequests.FromJson(body)),
             userMessage: "Request should not be cacheable"
         );
     }
@@ -95,25 +93,11 @@ public sealed class ResponseCachePolicyTests : TestBase
     [Fact]
     public static void RepeatedQueryPropertyUsesTheLastValue()
     {
-        GraphQLRequest body = Parse("{\"query\":\"query { a }\",\"query\":\"mutation { b }\"}");
+        GraphQLRequest body = GraphQLRequests.FromJson("{\"query\":\"query { a }\",\"query\":\"mutation { b }\"}");
 
         Assert.False(
             ResponseCachePolicy.IsCacheable(method: "POST", url: "/graphql", graphQL: body),
             userMessage: "Last query value is a mutation"
         );
-    }
-
-    private static GraphQLRequest QueryBody(string query)
-    {
-        JsonObject body = new() { ["query"] = query };
-
-        return Parse(body.ToJsonString());
-    }
-
-    private static GraphQLRequest Parse(string json)
-    {
-        using JsonDocument document = JsonDocument.Parse(json);
-
-        return GraphQLRequest.Parse(document.RootElement.Clone());
     }
 }

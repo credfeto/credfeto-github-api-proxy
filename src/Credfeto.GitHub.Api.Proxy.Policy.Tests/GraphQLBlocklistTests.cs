@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using FunFair.Test.Common;
 using Xunit;
 
@@ -32,7 +30,7 @@ public sealed class GraphQLBlocklistTests : TestBase
     [InlineData("query { findMutationTests { id } }")]
     public static void ExtractMutationsReturnsNothingForQueries(string query)
     {
-        IReadOnlyList<string> names = GraphQLBlocklist.ExtractMutations(QueryBody(query));
+        IReadOnlyList<string> names = GraphQLBlocklist.ExtractMutations(GraphQLRequests.FromQuery(query));
 
         Assert.Empty(names);
     }
@@ -48,7 +46,7 @@ public sealed class GraphQLBlocklistTests : TestBase
     [InlineData("query Noop { viewer { login } }\nmutation DoIt { createRef(input:{}) { ref { name } } }", "createRef")]
     public static void ExtractMutationsFindsBlockedMutation(string query, string expected)
     {
-        IReadOnlyList<string> names = GraphQLBlocklist.ExtractMutations(QueryBody(query));
+        IReadOnlyList<string> names = GraphQLBlocklist.ExtractMutations(GraphQLRequests.FromQuery(query));
 
         Assert.Contains(expected: expected, collection: names, comparer: StringComparer.Ordinal);
     }
@@ -57,7 +55,9 @@ public sealed class GraphQLBlocklistTests : TestBase
     public void ExtractMutationsReturnsEveryBlockedMutationPresent()
     {
         IReadOnlyList<string> names = GraphQLBlocklist.ExtractMutations(
-            QueryBody("mutation DoStuff { createRef(input:{}) { ref { name } } updateRef(input:{}) { ref { name } } }")
+            GraphQLRequests.FromQuery(
+                "mutation DoStuff { createRef(input:{}) { ref { name } } updateRef(input:{}) { ref { name } } }"
+            )
         );
 
         Assert.Equal(expected: ["createRef", "updateRef"], actual: names);
@@ -66,7 +66,7 @@ public sealed class GraphQLBlocklistTests : TestBase
     [Fact]
     public void ExtractMutationsInspectsEveryMutationWhateverTheOperationName()
     {
-        GraphQLRequest body = Body(
+        GraphQLRequest body = GraphQLRequests.FromQuery(
             query: "query Noop { viewer { login } }\nmutation DoIt { createRef(input:{}) { ref { name } } }",
             operationName: "Noop"
         );
@@ -79,7 +79,7 @@ public sealed class GraphQLBlocklistTests : TestBase
     [Fact]
     public void ExtractMutationNamesReturnsNothingWhenTheDocumentHasNoMutationOperation()
     {
-        GraphQLRequest body = Body(
+        GraphQLRequest body = GraphQLRequests.FromQuery(
             query: "query One { viewer { login } }\nquery Two { viewer { login } }",
             operationName: "Two"
         );
@@ -93,7 +93,7 @@ public sealed class GraphQLBlocklistTests : TestBase
     public void ExtractMutationNamesFailsClosedOnAnyMentionInAnUnparseableDocument()
     {
         IReadOnlyList<string> names = GraphQLBlocklist.ExtractMutationNames(
-            QueryBody("mutation { updateRef(input: {}) { ref { id } }"),
+            GraphQLRequests.FromQuery("mutation { updateRef(input: {}) { ref { id } }"),
             candidateNames: ParserProbeNames
         );
 
@@ -104,7 +104,7 @@ public sealed class GraphQLBlocklistTests : TestBase
     public void ExtractMutationNamesFailsClosedOnADocumentWithNoDefinitions()
     {
         IReadOnlyList<string> names = GraphQLBlocklist.ExtractMutationNames(
-            QueryBody("# mutation createRef"),
+            GraphQLRequests.FromQuery("# mutation createRef"),
             candidateNames: ParserProbeNames
         );
 
@@ -115,7 +115,7 @@ public sealed class GraphQLBlocklistTests : TestBase
     public void ExtractMutationNamesUsesTheRealFieldNameNotTheAliasOrNestedFields()
     {
         IReadOnlyList<string> names = GraphQLBlocklist.ExtractMutationNames(
-            QueryBody("mutation { harmless: updateRef(input: {}) { ref { createRef } } }"),
+            GraphQLRequests.FromQuery("mutation { harmless: updateRef(input: {}) { ref { createRef } } }"),
             candidateNames: ParserProbeNames
         );
 
@@ -126,7 +126,9 @@ public sealed class GraphQLBlocklistTests : TestBase
     public void ExtractMutationNamesCollectsRootFieldsFromEveryMutationOperation()
     {
         IReadOnlyList<string> names = GraphQLBlocklist.ExtractMutationNames(
-            QueryBody("query Q { viewer { login } } mutation A { addComment } mutation B { createRef }"),
+            GraphQLRequests.FromQuery(
+                "query Q { viewer { login } } mutation A { addComment } mutation B { createRef }"
+            ),
             candidateNames: ParserProbeNames
         );
 
@@ -137,7 +139,9 @@ public sealed class GraphQLBlocklistTests : TestBase
     public void ExtractMutationNamesFollowsInlineFragmentsAndFragmentSpreads()
     {
         IReadOnlyList<string> names = GraphQLBlocklist.ExtractMutationNames(
-            QueryBody("mutation { ... on Mutation { createRef } ...F } fragment F on Mutation { deleteRef }"),
+            GraphQLRequests.FromQuery(
+                "mutation { ... on Mutation { createRef } ...F } fragment F on Mutation { deleteRef }"
+            ),
             candidateNames: ParserProbeNames
         );
 
@@ -148,7 +152,7 @@ public sealed class GraphQLBlocklistTests : TestBase
     public void ExtractMutationNamesIgnoresASpreadOfAnUndefinedFragment()
     {
         IReadOnlyList<string> names = GraphQLBlocklist.ExtractMutationNames(
-            QueryBody("mutation { addComment ...Missing }"),
+            GraphQLRequests.FromQuery("mutation { addComment ...Missing }"),
             candidateNames: ParserProbeNames
         );
 
@@ -159,7 +163,7 @@ public sealed class GraphQLBlocklistTests : TestBase
     public void ExtractMutationNamesTerminatesOnAFragmentCycle()
     {
         IReadOnlyList<string> names = GraphQLBlocklist.ExtractMutationNames(
-            QueryBody(
+            GraphQLRequests.FromQuery(
                 "mutation { ...A } fragment A on Mutation { createRef ...B } fragment B on Mutation { deleteRef ...A }"
             ),
             candidateNames: ParserProbeNames
@@ -172,7 +176,7 @@ public sealed class GraphQLBlocklistTests : TestBase
     public void ExtractMutationNamesReturnsEachCandidateOnce()
     {
         IReadOnlyList<string> names = GraphQLBlocklist.ExtractMutationNames(
-            QueryBody("mutation { createRef }"),
+            GraphQLRequests.FromQuery("mutation { createRef }"),
             candidateNames: ["createRef", "createRef"]
         );
 
@@ -189,7 +193,7 @@ public sealed class GraphQLBlocklistTests : TestBase
             + string.Concat(Enumerable.Repeat(element: "} ", count: depth))
             + "}";
 
-        IReadOnlyList<string> names = GraphQLBlocklist.ExtractMutations(QueryBody(query));
+        IReadOnlyList<string> names = GraphQLBlocklist.ExtractMutations(GraphQLRequests.FromQuery(query));
 
         Assert.Equal(expected: ["updateRef"], actual: names);
     }
@@ -238,7 +242,7 @@ public sealed class GraphQLBlocklistTests : TestBase
     )]
     public static void CheckBlocksGitMutations(string query, string mutationName)
     {
-        BlockResult result = GraphQLBlocklist.Check(QueryBody(query));
+        BlockResult result = GraphQLBlocklist.Check(GraphQLRequests.FromQuery(query));
 
         Assert.True(condition: result.Blocked, userMessage: "Should be blocked");
         Assert.Contains(
@@ -251,7 +255,7 @@ public sealed class GraphQLBlocklistTests : TestBase
     [Fact]
     public void CheckBlocksAMutationSelectedAwayFromByOperationName()
     {
-        GraphQLRequest body = Body(
+        GraphQLRequest body = GraphQLRequests.FromQuery(
             query: "query Noop { viewer { login } }\nmutation Update { updatePullRequestBranch(input:{pullRequestId:\"PR_x\"}) { clientMutationId } }",
             operationName: "Noop"
         );
@@ -264,7 +268,7 @@ public sealed class GraphQLBlocklistTests : TestBase
     [Fact]
     public void CheckBlocksAMutationWhoseInputIsAVariable()
     {
-        GraphQLRequest body = Parse(
+        GraphQLRequest body = GraphQLRequests.FromJson(
             """
             {
               "query": "mutation Update($input: UpdatePullRequestBranchInput!) { updatePullRequestBranch(input: $input) { pullRequest { id } } }",
@@ -297,7 +301,7 @@ public sealed class GraphQLBlocklistTests : TestBase
     [InlineData("xmutation { updateRef(input:{}) { clientMutationId }")]
     public static void CheckAllows(string query)
     {
-        BlockResult result = GraphQLBlocklist.Check(QueryBody(query));
+        BlockResult result = GraphQLBlocklist.Check(GraphQLRequests.FromQuery(query));
 
         Assert.False(condition: result.Blocked, userMessage: "Should not be blocked");
         Assert.Null(result.Reason);
@@ -313,7 +317,7 @@ public sealed class GraphQLBlocklistTests : TestBase
     [InlineData("{\"query\": null}")]
     public static void CheckAllowsABodyWithNoQueryString(string json)
     {
-        BlockResult result = GraphQLBlocklist.Check(Parse(json));
+        BlockResult result = GraphQLBlocklist.Check(GraphQLRequests.FromJson(json));
 
         Assert.False(condition: result.Blocked, userMessage: "Should not be blocked");
     }
@@ -321,7 +325,7 @@ public sealed class GraphQLBlocklistTests : TestBase
     [Fact]
     public void CheckFailsClosedOnABatchedRequest()
     {
-        GraphQLRequest body = Parse(
+        GraphQLRequest body = GraphQLRequests.FromJson(
             """
             [{ "query": "mutation { mergePullRequest(input:{pullRequestId:\"PR_x\"}) { pullRequest { merged } } }" }]
             """
@@ -336,35 +340,13 @@ public sealed class GraphQLBlocklistTests : TestBase
     [Fact]
     public void CheckGivesTheFullReasonForAGitObjectMutation()
     {
-        BlockResult result = GraphQLBlocklist.Check(QueryBody("mutation { createRef(input:{}) { ref { name } } }"));
+        BlockResult result = GraphQLBlocklist.Check(
+            GraphQLRequests.FromQuery("mutation { createRef(input:{}) { ref { name } } }")
+        );
 
         Assert.Equal(
             expected: "GraphQL mutation 'createRef' creates or manipulates git objects",
             actual: result.Reason
         );
-    }
-
-    private static GraphQLRequest QueryBody(string query)
-    {
-        return Body(query: query, operationName: null);
-    }
-
-    private static GraphQLRequest Body(string query, string? operationName)
-    {
-        JsonObject body = new() { ["query"] = query };
-
-        if (operationName is not null)
-        {
-            body["operationName"] = operationName;
-        }
-
-        return Parse(body.ToJsonString());
-    }
-
-    private static GraphQLRequest Parse(string json)
-    {
-        using JsonDocument document = JsonDocument.Parse(json);
-
-        return GraphQLRequest.Parse(document.RootElement.Clone());
     }
 }
