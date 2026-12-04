@@ -59,6 +59,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Stage 1 of .NET 11 Native AOT rewrite: solution scaffold, /ping, --self-test/--health-check
 - Replace Node Dockerfile with chiseled non-root .NET image and update compose
 - The .NET server targets linux-x64 only
+- README documents UID 1654 read-only container, /ping vs /health, and headers not forwarded
 ### Deprecated
 ### Removed
 ### Deployment Changes

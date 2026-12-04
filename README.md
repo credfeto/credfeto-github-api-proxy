@@ -297,6 +297,34 @@ listens on `PORT` (default `3000`). The image build runs the binary with
 endpoint wiring without starting the server, and fails if any of those fail.
 The Dockerfile `HEALTHCHECK` runs it with `--health-check` against `/ping`.
 
+Health endpoints:
+
+| Endpoint | Used by | Response |
+| --- | --- | --- |
+| `/ping` | The image's own `HEALTHCHECK` | A JSON `pong` value for `GET`; no authentication needed |
+| `/health` | External monitors and load balancers (unchanged from the Node proxy) | `{"status":"ok"}` for `GET` or `HEAD`; no authentication needed |
+
+The Docker health check no longer calls `/health`, but `/health` stays
+available so existing external checks keep working.
+
+The container runs as the non-root UID **1654** on a read-only root
+filesystem (`read_only: true` in `docker-compose.yml`, with only `/tmp` as a
+`tmpfs`). Nothing is written inside the container, so mount the credentials
+file read-only and make sure UID 1654 can read it on the host (see
+[Credentials file](#credentials-file)).
+
+### Headers not forwarded to GitHub
+
+The proxy sends GitHub only its own credentials. It never forwards these
+client headers:
+
+- `Authorization`, which is replaced with the real PAT;
+- `Proxy-Authorization`;
+- `Cookie`.
+
+The Node proxy forwarded `Cookie` and `Proxy-Authorization`; the .NET proxy
+drops them, so a client that relied on them reaching GitHub must stop doing so.
+
 Both the fake proxy token and the real GitHub PAT are passed via a
 **credentials file** — never baked into the image.
 
