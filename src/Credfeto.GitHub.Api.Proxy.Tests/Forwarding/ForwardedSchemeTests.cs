@@ -1,3 +1,4 @@
+using System;
 using System.Net;
 using Credfeto.GitHub.Api.Proxy.Forwarding;
 using FunFair.Test.Common;
@@ -40,11 +41,11 @@ public sealed class ForwardedSchemeTests : TestBase
     public static void ConfiguredSchemeWins()
     {
         Assert.Equal(
-            expected: ProxySettings.HTTP_SCHEME,
+            expected: Uri.UriSchemeHttp,
             actual: ForwardedScheme.Resolve(
-                publicScheme: ProxySettings.HTTP_SCHEME,
+                publicScheme: Uri.UriSchemeHttp,
                 remoteAddress: IPAddress.Loopback,
-                forwardedProto: ProxySettings.HTTPS_SCHEME
+                forwardedProto: Uri.UriSchemeHttps
             )
         );
     }
@@ -71,11 +72,11 @@ public sealed class ForwardedSchemeTests : TestBase
     public static void IgnoresForwardedProtoFromAnUntrustedHop()
     {
         Assert.Equal(
-            expected: ProxySettings.HTTP_SCHEME,
+            expected: Uri.UriSchemeHttp,
             actual: ForwardedScheme.Resolve(
                 publicScheme: null,
                 remoteAddress: IPAddress.Parse("8.8.8.8"),
-                forwardedProto: ProxySettings.HTTPS_SCHEME
+                forwardedProto: Uri.UriSchemeHttps
             )
         );
     }
@@ -84,12 +85,8 @@ public sealed class ForwardedSchemeTests : TestBase
     public static void IgnoresForwardedProtoWithoutARemoteAddress()
     {
         Assert.Equal(
-            expected: ProxySettings.HTTP_SCHEME,
-            actual: ForwardedScheme.Resolve(
-                publicScheme: null,
-                remoteAddress: null,
-                forwardedProto: ProxySettings.HTTPS_SCHEME
-            )
+            expected: Uri.UriSchemeHttp,
+            actual: ForwardedScheme.Resolve(publicScheme: null, remoteAddress: null, forwardedProto: Uri.UriSchemeHttps)
         );
     }
 }

@@ -67,7 +67,7 @@ public sealed class ProxyStartupServiceTests : TestBase
         {
             ProxyStartupService service = this.CreateService(
                 credentialsFile: credentialsFile,
-                publicScheme: ProxySettings.HTTPS_SCHEME
+                publicScheme: Uri.UriSchemeHttps
             );
 
             await service.StartAsync(this.CancellationToken());

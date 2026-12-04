@@ -22,10 +22,6 @@ public sealed record ProxySettings(string? PublicScheme, TimeSpan CacheTimeToLiv
 
     private const int MAX_CACHE_MAX_MEGABYTES = 65_536;
 
-    public const string HTTP_SCHEME = "http";
-
-    public const string HTTPS_SCHEME = "https";
-
     private const string PUBLIC_BASE_SCHEME_SETTING = "PUBLIC_BASE_SCHEME";
 
     private const string CACHE_TTL_SECONDS_SETTING = "CACHE_TTL_SECONDS";
@@ -89,15 +85,15 @@ public sealed record ProxySettings(string? PublicScheme, TimeSpan CacheTimeToLiv
         }
 
         if (
-            StringComparer.Ordinal.Equals(x: value, y: HTTP_SCHEME)
-            || StringComparer.Ordinal.Equals(x: value, y: HTTPS_SCHEME)
+            StringComparer.Ordinal.Equals(x: value, y: Uri.UriSchemeHttp)
+            || StringComparer.Ordinal.Equals(x: value, y: Uri.UriSchemeHttps)
         )
         {
             return value;
         }
 
         throw new InvalidPublicBaseSchemeException(
-            $"Invalid {PUBLIC_BASE_SCHEME_SETTING}: \"{value}\" (expected \"{HTTP_SCHEME}\" or \"{HTTPS_SCHEME}\")"
+            $"Invalid {PUBLIC_BASE_SCHEME_SETTING}: \"{value}\" (expected \"{Uri.UriSchemeHttp}\" or \"{Uri.UriSchemeHttps}\")"
         );
     }
 

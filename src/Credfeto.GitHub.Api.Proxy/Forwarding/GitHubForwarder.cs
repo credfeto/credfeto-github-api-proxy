@@ -124,7 +124,10 @@ public sealed class GitHubForwarder
     {
         ForwardRequest request = exchange.Request;
         Uri uri = new(
-            uriString: "https://" + GitHubUpstream.SelectHost(request.Target.Path) + request.Target.PathAndQuery,
+            uriString: Uri.UriSchemeHttps
+                + Uri.SchemeDelimiter
+                + GitHubUpstream.SelectHost(request.Target.Path)
+                + request.Target.PathAndQuery,
             creationOptions: in SendExactly
         );
 

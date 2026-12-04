@@ -14,7 +14,9 @@ namespace Credfeto.GitHub.Api.Proxy.Forwarding;
 // closed whenever GitHub cannot confirm the pull request is mergeable without an admin bypass.
 public sealed class MergeStateLookup
 {
-    private static readonly Uri GraphQLEndpoint = new("https://" + GitHubUpstream.API_HOST + "/graphql");
+    private static readonly Uri GraphQLEndpoint = new(
+        Uri.UriSchemeHttps + Uri.SchemeDelimiter + GitHubUpstream.API_HOST + "/graphql"
+    );
 
     private readonly HttpMessageInvoker _invoker;
     private readonly ForwardingLimits _limits;

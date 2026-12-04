@@ -21,9 +21,9 @@ public static class ForwardedScheme
         return
             remoteAddress is not null
             && IsTrustedHop(remoteAddress)
-            && StringComparer.Ordinal.Equals(x: FirstValue(forwardedProto), y: ProxySettings.HTTPS_SCHEME)
-            ? ProxySettings.HTTPS_SCHEME
-            : ProxySettings.HTTP_SCHEME;
+            && StringComparer.Ordinal.Equals(x: FirstValue(forwardedProto), y: Uri.UriSchemeHttps)
+            ? Uri.UriSchemeHttps
+            : Uri.UriSchemeHttp;
     }
 
     public static bool IsTrustedHop(IPAddress address)
