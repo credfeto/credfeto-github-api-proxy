@@ -461,7 +461,11 @@ sets `CREDENTIALS_FILE` so the proxy reads tokens from it; no `PROXY_TOKEN` or
 - `X-Forwarded-Proto` is only trusted from loopback, link-local and private
   addresses, so a client connecting directly from a public address cannot
   choose the scheme of the URLs the proxy hands back.
-- The GraphQL inspection is pattern-matching, not a full GraphQL parser. It
-  covers all known GitHub git-write mutations. If GitHub adds new git-write
+- The GraphQL inspection parses each query with a GraphQL parser
+  (`GraphQLMutationParser`) and checks the real names of the mutation's root
+  fields, so an alias does not hide a blocked mutation. A query that does not
+  parse fails closed: it is refused with 403 if any blocked mutation name
+  appears anywhere in it. The blocklist covers all known GitHub git-write
+  mutations. If GitHub adds new git-write
   mutations in future, the blocklist in
   `src/Credfeto.GitHub.Api.Proxy.Policy/GraphQLBlocklist.cs` must be updated.
