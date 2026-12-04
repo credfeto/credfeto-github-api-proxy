@@ -237,6 +237,18 @@ does not load a `.env` file itself. `.env.example` lists the settings:
 | `CREDENTIALS_FILE` | Path to the credentials file (required) |
 | `PORT` | Port to listen on (default `3000`) |
 | `PUBLIC_BASE_SCHEME` | Scheme for rewritten URLs; see below |
+| `CACHE_TTL_SECONDS` | Seconds a cached response is served without asking GitHub, 1 to 86400 (default `60`) |
+| `CACHE_MAX_MEGABYTES` | Most memory, in MiB, the response cache holds, 1 to 65536 (default `256`); see below |
+
+#### Response cache size (`CACHE_MAX_MEGABYTES`)
+
+The response cache counts the size of each stored response body (and its
+cache key) against `CACHE_MAX_MEGABYTES`. When storing a response would go
+over the limit, the responses stored longest ago are dropped first, together
+with their ETags. A single response larger than the whole limit is passed to
+the client but not cached. A value outside the range stops the proxy at
+startup with `Invalid CACHE_MAX_MEGABYTES`; an invalid `CACHE_TTL_SECONDS`
+does the same with `Invalid CACHE_TTL_SECONDS`.
 
 #### Public URL scheme (`PUBLIC_BASE_SCHEME`)
 

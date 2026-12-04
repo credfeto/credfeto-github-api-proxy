@@ -87,12 +87,54 @@ public sealed class ProxySettingsTests : TestBase
         Assert.Equal(expected: TimeSpan.FromDays(2), actual: settings.ETagTimeToLive);
     }
 
-    private static IConfiguration BuildConfiguration(string? scheme, string? ttl)
+    [Fact]
+    public static void TheCacheSizeLimitDefaultsTo256Megabytes()
+    {
+        ProxySettings settings = ProxySettings.FromConfiguration(BuildConfiguration(scheme: null, ttl: null));
+
+        Assert.Equal(expected: 256L * 1024 * 1024, actual: settings.CacheMaxBytes);
+    }
+
+    [Theory]
+    [InlineData("1", 1L)]
+    [InlineData("512", 512L)]
+    [InlineData("65536", 65_536L)]
+    public static void ReadsTheCacheSizeLimit(string value, long expectedMegabytes)
+    {
+        ProxySettings settings = ProxySettings.FromConfiguration(
+            BuildConfiguration(scheme: null, ttl: null, cacheMaxMegabytes: value)
+        );
+
+        Assert.Equal(expected: expectedMegabytes * 1024 * 1024, actual: settings.CacheMaxBytes);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("65537")]
+    [InlineData("+5")]
+    [InlineData("-5")]
+    [InlineData("1.5")]
+    [InlineData("lots")]
+    public static void RejectsAnInvalidCacheSizeLimit(string value)
+    {
+        InvalidCacheMaxMegabytesException exception = Assert.Throws<InvalidCacheMaxMegabytesException>(() =>
+            ProxySettings.FromConfiguration(BuildConfiguration(scheme: null, ttl: null, cacheMaxMegabytes: value))
+        );
+
+        Assert.Contains(
+            expectedSubstring: value,
+            actualString: exception.Message,
+            comparisonType: StringComparison.Ordinal
+        );
+    }
+
+    private static IConfiguration BuildConfiguration(string? scheme, string? ttl, string? cacheMaxMegabytes = null)
     {
         return new ConfigurationBuilder()
             .AddInMemoryCollection([
                 new KeyValuePair<string, string?>(key: "PUBLIC_BASE_SCHEME", value: scheme),
                 new KeyValuePair<string, string?>(key: "CACHE_TTL_SECONDS", value: ttl),
+                new KeyValuePair<string, string?>(key: "CACHE_MAX_MEGABYTES", value: cacheMaxMegabytes),
             ])
             .Build();
     }

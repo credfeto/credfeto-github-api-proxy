@@ -44,6 +44,19 @@ public sealed class InMemoryExpiringCacheTests : TestBase
     }
 
     [Fact]
+    public void RemoveDropsOnlyThatKey()
+    {
+        this._cache.Set(key: "a", value: "first");
+        this._cache.Set(key: "b", value: "second");
+
+        this._cache.Remove("a");
+        this._cache.Remove("missing");
+
+        Assert.Null(this._cache.Get("a"));
+        Assert.Equal(expected: "second", actual: this._cache.Get("b"));
+    }
+
+    [Fact]
     public void KeysAreIndependentAndCaseSensitive()
     {
         this._cache.Set(key: "a", value: "lower");

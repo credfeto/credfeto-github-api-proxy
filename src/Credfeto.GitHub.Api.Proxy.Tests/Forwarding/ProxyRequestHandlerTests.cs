@@ -62,7 +62,8 @@ public sealed class ProxyRequestHandlerTests : TestBase
             responseStore: new InMemoryExpiringCache<CachedResponse>(
                 timeToLive: Settings.CacheTimeToLive,
                 timeProvider: this._timeProvider
-            )
+            ),
+            maxTotalBytes: Settings.CacheMaxBytes
         );
     }
 

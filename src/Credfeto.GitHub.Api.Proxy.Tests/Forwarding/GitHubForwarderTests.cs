@@ -51,7 +51,8 @@ public sealed class GitHubForwarderTests : TestBase
             responseStore: new InMemoryExpiringCache<CachedResponse>(
                 timeToLive: Settings.CacheTimeToLive,
                 timeProvider: this._timeProvider
-            )
+            ),
+            maxTotalBytes: Settings.CacheMaxBytes
         );
     }
 

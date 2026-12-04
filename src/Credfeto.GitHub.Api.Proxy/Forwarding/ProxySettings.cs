@@ -7,9 +7,19 @@ using Microsoft.Extensions.Configuration;
 namespace Credfeto.GitHub.Api.Proxy.Forwarding;
 
 // PublicScheme is null when the scheme comes from a trusted X-Forwarded-Proto instead of being fixed.
-[DebuggerDisplay("PublicScheme={PublicScheme}, CacheTimeToLive={CacheTimeToLive}")]
+[DebuggerDisplay("PublicScheme={PublicScheme}, CacheTimeToLive={CacheTimeToLive}, CacheMaxBytes={CacheMaxBytes}")]
 public sealed record ProxySettings(string? PublicScheme, TimeSpan CacheTimeToLive)
 {
+    public const long BYTES_PER_MEGABYTE = 1024 * 1024;
+
+    public const int DEFAULT_CACHE_MAX_MEGABYTES = 256;
+
+    private const string CACHE_MAX_MEGABYTES_SETTING = "CACHE_MAX_MEGABYTES";
+
+    private const int MIN_CACHE_MAX_MEGABYTES = 1;
+
+    private const int MAX_CACHE_MAX_MEGABYTES = 65_536;
+
     public const string HTTP_SCHEME = "http";
 
     public const string HTTPS_SCHEME = "https";
@@ -30,12 +40,36 @@ public sealed record ProxySettings(string? PublicScheme, TimeSpan CacheTimeToLiv
     public TimeSpan ETagTimeToLive =>
         this.CacheTimeToLive > MinETagTimeToLive ? this.CacheTimeToLive : MinETagTimeToLive;
 
+    // The most response cache memory, counted from the stored bodies; the oldest entries are evicted past it.
+    public long CacheMaxBytes { get; init; } = DEFAULT_CACHE_MAX_MEGABYTES * BYTES_PER_MEGABYTE;
+
     public static ProxySettings FromConfiguration(IConfiguration configuration)
     {
         return new(
             PublicScheme: ParsePublicScheme(configuration[PUBLIC_BASE_SCHEME_SETTING]),
             CacheTimeToLive: ParseCacheTimeToLive(configuration[CACHE_TTL_SECONDS_SETTING])
-        );
+        )
+        {
+            CacheMaxBytes = ParseCacheMaxBytes(configuration[CACHE_MAX_MEGABYTES_SETTING]),
+        };
+    }
+
+    private static long ParseCacheMaxBytes(string? value)
+    {
+        if (value is null)
+        {
+            return DEFAULT_CACHE_MAX_MEGABYTES * BYTES_PER_MEGABYTE;
+        }
+
+        if (
+            int.TryParse(s: value, style: NumberStyles.None, provider: CultureInfo.InvariantCulture, out int megabytes)
+            && megabytes is >= MIN_CACHE_MAX_MEGABYTES and <= MAX_CACHE_MAX_MEGABYTES
+        )
+        {
+            return megabytes * BYTES_PER_MEGABYTE;
+        }
+
+        throw new InvalidCacheMaxMegabytesException($"Invalid {CACHE_MAX_MEGABYTES_SETTING}: \"{value}\"");
     }
 
     private static string? ParsePublicScheme(string? value)

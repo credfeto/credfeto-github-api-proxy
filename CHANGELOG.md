@@ -30,6 +30,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Support multiple credential pairs via a credentials.json array instead of single-pair env vars
 - Added .http test files for proxy endpoints and consumed api.github.com/uploads.github.com APIs
 - Log redacted upstream request/response detail on 5xx for proxied POSTs to diagnose PR creation
+- CACHE_MAX_MEGABYTES caps response cache memory (default 256 MiB), evicting oldest entries first
 ### Fixed
 - Accept /api/v3/ prefix that gh CLI prepends for non-github.com hosts
 - Graceful SIGTERM/SIGINT shutdown to prevent hang on docker compose stop

@@ -43,6 +43,11 @@ public sealed class InMemoryExpiringCache<TValue> : IExpiringCache<TValue>
         this._entries[key] = new(Value: value, ExpiresAt: this._timeProvider.GetUtcNow() + this._timeToLive);
     }
 
+    public void Remove(string key)
+    {
+        _ = this._entries.TryRemove(key: key, value: out _);
+    }
+
     public void RemoveExpired()
     {
         DateTimeOffset now = this._timeProvider.GetUtcNow();

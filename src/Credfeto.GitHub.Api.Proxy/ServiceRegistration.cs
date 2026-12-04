@@ -34,7 +34,8 @@ public static class ServiceRegistration
             ))
             .AddSingleton(static services => new ResponseCache(
                 etagStore: services.GetRequiredService<InMemoryExpiringCache<ETagEntry>>(),
-                responseStore: services.GetRequiredService<InMemoryExpiringCache<CachedResponse>>()
+                responseStore: services.GetRequiredService<InMemoryExpiringCache<CachedResponse>>(),
+                maxTotalBytes: services.GetRequiredService<ProxySettings>().CacheMaxBytes
             ))
             .AddUpstreamClient()
             .AddSingleton<CredentialStore>()
