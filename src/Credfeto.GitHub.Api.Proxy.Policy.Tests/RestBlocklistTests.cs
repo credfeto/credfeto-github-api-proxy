@@ -23,6 +23,18 @@ public sealed class RestBlocklistTests : TestBase
     [InlineData("PUT", "/repos/alice/myrepo/pulls/7/update-branch/")]
     [InlineData("PUT", "/repos/alice/myrepo/pulls/7/update-branch?expected_head_sha=abc")]
     [InlineData("put", "/Repos/Alice/MyRepo/PULLS/7/Update-Branch")]
+    [InlineData("POST", "/repositories/123456/git/blobs")]
+    [InlineData("POST", "/repositories/123456/git/trees")]
+    [InlineData("POST", "/repositories/123456/git/commits")]
+    [InlineData("POST", "/repositories/123456/git/refs")]
+    [InlineData("PATCH", "/repositories/123456/git/refs/heads/main")]
+    [InlineData("DELETE", "/repositories/123456/git/refs/heads/feature")]
+    [InlineData("PUT", "/repositories/123456/contents/README.md")]
+    [InlineData("DELETE", "/repositories/123456/contents/src/index.ts")]
+    [InlineData("POST", "/repositories/123456/merges")]
+    [InlineData("POST", "/repositories/123456/merge-upstream")]
+    [InlineData("PUT", "/repositories/123456/pulls/7/update-branch")]
+    [InlineData("put", "/Repositories/123456/PULLS/7/Update-Branch")]
     public static void Blocks(string method, string pathAndQuery)
     {
         BlockResult result = RestBlocklist.Check(method: method, pathAndQuery: pathAndQuery);
@@ -52,6 +64,10 @@ public sealed class RestBlocklistTests : TestBase
     [InlineData("POST", "/repos/alice/myrepo/actions/workflows/12/dispatches")]
     [InlineData("GET", "/notifications")]
     [InlineData("GET", "/user")]
+    [InlineData("GET", "/repositories/123456/git/refs")]
+    [InlineData("GET", "/repositories/123456/contents/README.md")]
+    [InlineData("GET", "/repositories/123456/pulls/7")]
+    [InlineData("POST", "/repositories/123456/issues")]
     public static void Allows(string method, string pathAndQuery)
     {
         BlockResult result = RestBlocklist.Check(method: method, pathAndQuery: pathAndQuery);

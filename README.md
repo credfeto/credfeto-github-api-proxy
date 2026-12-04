@@ -45,6 +45,11 @@ All of the following return **HTTP 403** with a JSON body explaining why:
 | `POST` | `/repos/:owner/:repo/merge-upstream` | Syncs a fork with its upstream, with no pull request or review involved |
 | `PUT` | `/repos/:owner/:repo/pulls/:pull_number/update-branch` | Merges or rebases the base branch into the pull request branch, pushing new commits to it |
 
+GitHub also serves every repository endpoint under the
+`/repositories/:repository_id/...` alias, so each `/repos/:owner/:repo/...`
+rule above blocks the same method on the `/repositories/:repository_id/...`
+form of the path too.
+
 **Read operations on the same paths are allowed** (e.g. `GET /repos/:owner/:repo/git/commits/:sha`).
 
 `PUT /repos/:owner/:repo/pulls/:pull_number/merge` (merging an actual pull

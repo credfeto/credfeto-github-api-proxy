@@ -181,6 +181,19 @@ Content-Type: application/json
 
 ###
 
+### BLOCKED: update a git ref via the /repositories/{id} alias of the same endpoint
+# Expected: 403 {"message":"Operation blocked by proxy policy",...}
+PATCH {{proxyHost}}/repositories/123456789/git/refs/heads/main
+Authorization: Bearer {{proxyToken}}
+Content-Type: application/json
+
+{
+  "sha": "abc1234567890abcdef1234567890abcdef123456",
+  "force": false
+}
+
+###
+
 ### BLOCKED: write a file via Contents API
 # Expected: 403 {"message":"Operation blocked by proxy policy",...}
 PUT {{proxyHost}}/repos/credfeto/credfeto-github-api-proxy/contents/test.txt

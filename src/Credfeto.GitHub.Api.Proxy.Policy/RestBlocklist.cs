@@ -81,35 +81,35 @@ public static partial class RestBlocklist
     }
 
     [GeneratedRegex(
-        pattern: @"^/repos/[^/]+/[^/]+/git/blobs(?:/|\?|\z)",
+        pattern: @"^/(?:repos/[^/]+/[^/]+|repositories/[^/]+)/git/blobs(?:/|\?|\z)",
         options: OPTIONS,
         matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
     )]
     private static partial Regex GitBlobs();
 
     [GeneratedRegex(
-        pattern: @"^/repos/[^/]+/[^/]+/git/trees(?:/|\?|\z)",
+        pattern: @"^/(?:repos/[^/]+/[^/]+|repositories/[^/]+)/git/trees(?:/|\?|\z)",
         options: OPTIONS,
         matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
     )]
     private static partial Regex GitTrees();
 
     [GeneratedRegex(
-        pattern: @"^/repos/[^/]+/[^/]+/git/commits(?:/|\?|\z)",
+        pattern: @"^/(?:repos/[^/]+/[^/]+|repositories/[^/]+)/git/commits(?:/|\?|\z)",
         options: OPTIONS,
         matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
     )]
     private static partial Regex GitCommits();
 
     [GeneratedRegex(
-        pattern: @"^/repos/[^/]+/[^/]+/git/refs(?:/|\?|\z)",
+        pattern: @"^/(?:repos/[^/]+/[^/]+|repositories/[^/]+)/git/refs(?:/|\?|\z)",
         options: OPTIONS,
         matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
     )]
     private static partial Regex GitRefs();
 
     [GeneratedRegex(
-        pattern: @"^/repos/[^/]+/[^/]+/contents/.+",
+        pattern: @"^/(?:repos/[^/]+/[^/]+|repositories/[^/]+)/contents/.+",
         options: OPTIONS,
         matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
     )]
@@ -130,21 +130,21 @@ public static partial class RestBlocklist
     private static partial Regex ReceivePackAdvertisement();
 
     [GeneratedRegex(
-        pattern: @"^/repos/[^/]+/[^/]+/merges(?:/|\?|\z)",
+        pattern: @"^/(?:repos/[^/]+/[^/]+|repositories/[^/]+)/merges(?:/|\?|\z)",
         options: OPTIONS,
         matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
     )]
     private static partial Regex Merges();
 
     [GeneratedRegex(
-        pattern: @"^/repos/[^/]+/[^/]+/merge-upstream(?:/|\?|\z)",
+        pattern: @"^/(?:repos/[^/]+/[^/]+|repositories/[^/]+)/merge-upstream(?:/|\?|\z)",
         options: OPTIONS,
         matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
     )]
     private static partial Regex MergeUpstream();
 
     [GeneratedRegex(
-        pattern: @"^/repos/[^/]+/[^/]+/pulls/[^/]+/update-branch(?:/|\?|\z)",
+        pattern: @"^/(?:repos/[^/]+/[^/]+|repositories/[^/]+)/pulls/[^/]+/update-branch(?:/|\?|\z)",
         options: OPTIONS,
         matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
     )]
