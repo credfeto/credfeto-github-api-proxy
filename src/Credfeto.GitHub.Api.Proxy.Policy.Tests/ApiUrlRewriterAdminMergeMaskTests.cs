@@ -1,5 +1,7 @@
 using System;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using FunFair.Test.Common;
 using Xunit;
 
@@ -192,12 +194,36 @@ public sealed class ApiUrlRewriterAdminMergeMaskTests : TestBase
         AssertBodyReturnedUnchanged(json: ALIASED_PULL_REQUEST, graphQLQuery: graphQLQuery);
     }
 
+    [Theory]
+    [InlineData(
+        "query { repository(owner:\"x: viewerCanMergeAsAdmin\",name:\"b\"){ pullRequest(number:1){ x: id } } }"
+    )]
+    [InlineData(
+        "query { repository(owner:\"a\",name:\"b\"){ pullRequest(number:1){ x: id # x: viewerCanMergeAsAdmin\n } } }"
+    )]
+    public static void DoesNotMaskAnAliasThatOnlyAppearsInAStringOrCommentOfAParsedQuery(string graphQLQuery)
+    {
+        AssertBodyReturnedUnchanged(json: ALIASED_PULL_REQUEST, graphQLQuery: graphQLQuery);
+    }
+
+    [Fact]
+    public static void MasksAnAliasedFieldInAQueryThatDoesNotParse()
+    {
+        Assert.Equal(
+            expected: MASKED_ALIASED_PULL_REQUEST,
+            actual: Rewrite(
+                json: ALIASED_PULL_REQUEST,
+                graphQLQuery: "query { repository(owner:\"a\",name:\"b\"){ pullRequest(number:1){ x: viewerCanMergeAsAdmin "
+            )
+        );
+    }
+
     private static string Rewrite(string json, string? graphQLQuery)
     {
         ReadOnlyMemory<byte> result = ApiUrlRewriter.RewriteJsonBody(
             body: Encoding.UTF8.GetBytes(json),
             proxyOrigin: PROXY_ORIGIN,
-            graphQLQuery: graphQLQuery
+            graphQL: Request(graphQLQuery)
         );
 
         return Encoding.UTF8.GetString(result.Span);
@@ -209,10 +235,24 @@ public sealed class ApiUrlRewriterAdminMergeMaskTests : TestBase
         ReadOnlyMemory<byte> result = ApiUrlRewriter.RewriteJsonBody(
             body: body,
             proxyOrigin: PROXY_ORIGIN,
-            graphQLQuery: graphQLQuery
+            graphQL: Request(graphQLQuery)
         );
 
         Assert.True(condition: result.Equals(body), userMessage: "Should return the original body");
+    }
+
+    private static GraphQLRequest? Request(string? graphQLQuery)
+    {
+        if (graphQLQuery is null)
+        {
+            return null;
+        }
+
+        JsonObject body = new() { ["query"] = graphQLQuery };
+
+        using JsonDocument document = JsonDocument.Parse(body.ToJsonString());
+
+        return GraphQLRequest.Parse(document.RootElement.Clone());
     }
 
     private static string Nested(int depth, string value)

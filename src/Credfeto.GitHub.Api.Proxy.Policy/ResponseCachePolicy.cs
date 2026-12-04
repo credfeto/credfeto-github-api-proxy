@@ -1,5 +1,4 @@
 using System;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace Credfeto.GitHub.Api.Proxy.Policy;
@@ -12,14 +11,16 @@ public static partial class ResponseCachePolicy
 
     private const string GRAPHQL_PATH = "/graphql";
 
-    public static bool IsCacheable(string method, string url, JsonElement? body)
+    public static bool IsCacheable(string method, string url, GraphQLRequest? graphQL)
     {
         if (StringComparer.Ordinal.Equals(x: method, y: GET_METHOD))
         {
             return true;
         }
 
-        return StringComparer.Ordinal.Equals(x: method, y: POST_METHOD) && IsGraphQLPath(url) && IsGraphQLQuery(body);
+        return StringComparer.Ordinal.Equals(x: method, y: POST_METHOD)
+            && IsGraphQLPath(url)
+            && IsGraphQLQuery(graphQL);
     }
 
     private static bool IsGraphQLPath(string url)
@@ -28,11 +29,16 @@ public static partial class ResponseCachePolicy
             && (url.Length == GRAPHQL_PATH.Length || url[GRAPHQL_PATH.Length] == '?');
     }
 
-    private static bool IsGraphQLQuery(JsonElement? body)
+    private static bool IsGraphQLQuery(GraphQLRequest? graphQL)
     {
-        return body is { } json
-            && GraphQLBlocklist.GetQuery(json) is { } query
-            && (GraphQLMutationParser.ContainsOnlyQueries(query) ?? !MutationOrSubscription().IsMatch(query));
+        if (graphQL?.Query is not { } query)
+        {
+            return false;
+        }
+
+        return graphQL.Document is { } document
+            ? GraphQLMutationParser.ContainsOnlyQueries(document)
+            : !MutationOrSubscription().IsMatch(query);
     }
 
     // Only consulted when the document does not parse: a parsed document is cacheable only when every

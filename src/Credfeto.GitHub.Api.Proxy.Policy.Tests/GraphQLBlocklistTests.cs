@@ -66,7 +66,7 @@ public sealed class GraphQLBlocklistTests : TestBase
     [Fact]
     public void ExtractMutationsInspectsEveryMutationWhateverTheOperationName()
     {
-        JsonElement body = Body(
+        GraphQLRequest body = Body(
             query: "query Noop { viewer { login } }\nmutation DoIt { createRef(input:{}) { ref { name } } }",
             operationName: "Noop"
         );
@@ -79,12 +79,12 @@ public sealed class GraphQLBlocklistTests : TestBase
     [Fact]
     public void ExtractMutationNamesReturnsNothingWhenTheDocumentHasNoMutationOperation()
     {
-        JsonElement body = Body(
+        GraphQLRequest body = Body(
             query: "query One { viewer { login } }\nquery Two { viewer { login } }",
             operationName: "Two"
         );
 
-        IReadOnlyList<string> names = GraphQLBlocklist.ExtractMutationNames(body: body, candidateNames: ["viewer"]);
+        IReadOnlyList<string> names = GraphQLBlocklist.ExtractMutationNames(request: body, candidateNames: ["viewer"]);
 
         Assert.Empty(names);
     }
@@ -251,7 +251,7 @@ public sealed class GraphQLBlocklistTests : TestBase
     [Fact]
     public void CheckBlocksAMutationSelectedAwayFromByOperationName()
     {
-        JsonElement body = Body(
+        GraphQLRequest body = Body(
             query: "query Noop { viewer { login } }\nmutation Update { updatePullRequestBranch(input:{pullRequestId:\"PR_x\"}) { clientMutationId } }",
             operationName: "Noop"
         );
@@ -264,7 +264,7 @@ public sealed class GraphQLBlocklistTests : TestBase
     [Fact]
     public void CheckBlocksAMutationWhoseInputIsAVariable()
     {
-        JsonElement body = Parse(
+        GraphQLRequest body = Parse(
             """
             {
               "query": "mutation Update($input: UpdatePullRequestBranchInput!) { updatePullRequestBranch(input: $input) { pullRequest { id } } }",
@@ -321,7 +321,7 @@ public sealed class GraphQLBlocklistTests : TestBase
     [Fact]
     public void CheckFailsClosedOnABatchedRequest()
     {
-        JsonElement body = Parse(
+        GraphQLRequest body = Parse(
             """
             [{ "query": "mutation { mergePullRequest(input:{pullRequestId:\"PR_x\"}) { pullRequest { merged } } }" }]
             """
@@ -344,12 +344,12 @@ public sealed class GraphQLBlocklistTests : TestBase
         );
     }
 
-    private static JsonElement QueryBody(string query)
+    private static GraphQLRequest QueryBody(string query)
     {
         return Body(query: query, operationName: null);
     }
 
-    private static JsonElement Body(string query, string? operationName)
+    private static GraphQLRequest Body(string query, string? operationName)
     {
         JsonObject body = new() { ["query"] = query };
 
@@ -361,10 +361,10 @@ public sealed class GraphQLBlocklistTests : TestBase
         return Parse(body.ToJsonString());
     }
 
-    private static JsonElement Parse(string json)
+    private static GraphQLRequest Parse(string json)
     {
         using JsonDocument document = JsonDocument.Parse(json);
 
-        return document.RootElement.Clone();
+        return GraphQLRequest.Parse(document.RootElement.Clone());
     }
 }

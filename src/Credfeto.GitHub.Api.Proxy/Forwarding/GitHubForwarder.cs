@@ -102,7 +102,9 @@ public sealed class GitHubForwarder
 
     private static string? BuildCacheKey(string method, ForwardRequest request, string proxyOrigin)
     {
-        if (!ResponseCachePolicy.IsCacheable(method: method, url: request.Target.PathAndQuery, body: request.Json))
+        if (
+            !ResponseCachePolicy.IsCacheable(method: method, url: request.Target.PathAndQuery, graphQL: request.GraphQL)
+        )
         {
             return null;
         }
@@ -294,7 +296,7 @@ public sealed class GitHubForwarder
             Body: ApiUrlRewriter.RewriteJsonBody(
                 body: transformed,
                 proxyOrigin: exchange.ProxyOrigin,
-                graphQLQuery: exchange.Request.GraphQLQuery
+                graphQL: exchange.Request.GraphQL
             )
         );
 

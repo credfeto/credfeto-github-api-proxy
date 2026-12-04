@@ -12,5 +12,5 @@ public sealed record ForwardRequest(
     ReadOnlyMemory<byte> Body,
     bool HasBody,
     JsonElement? Json,
-    string? GraphQLQuery
+    GraphQLRequest? GraphQL
 );

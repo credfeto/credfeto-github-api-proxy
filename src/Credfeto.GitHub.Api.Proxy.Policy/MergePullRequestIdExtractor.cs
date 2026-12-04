@@ -21,16 +21,9 @@ internal static class MergePullRequestIdExtractor
 
     private const string PULL_REQUEST_ID_PROPERTY = "pullRequestId";
 
-    public static string? Extract(in JsonElement body)
+    public static string? Extract(GraphQLRequest request)
     {
-        string? query = GraphQLBlocklist.GetQuery(body);
-
-        if (query is null)
-        {
-            return null;
-        }
-
-        IReadOnlyList<GraphQLField>? fields = GraphQLMutationParser.ParseMutationRootFieldNodes(query);
+        IReadOnlyList<GraphQLField>? fields = request.MutationRootFields;
 
         if (fields is null)
         {
@@ -53,7 +46,10 @@ internal static class MergePullRequestIdExtractor
 
         return input switch
         {
-            GraphQLVariable variable => ReadVariablePullRequestId(body: body, variableName: variable.Name.StringValue),
+            GraphQLVariable variable => ReadVariablePullRequestId(
+                body: request.Body,
+                variableName: variable.Name.StringValue
+            ),
             GraphQLObjectValue inline => ReadInlinePullRequestId(inline),
             _ => null,
         };

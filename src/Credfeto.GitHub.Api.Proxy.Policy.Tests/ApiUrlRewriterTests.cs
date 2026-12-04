@@ -172,7 +172,7 @@ public sealed class ApiUrlRewriterTests : TestBase
         ReadOnlyMemory<byte> result = ApiUrlRewriter.RewriteJsonBody(
             body: Encoding.UTF8.GetBytes("{\"url\":\"" + API_URL + "\",\"n\":1}"),
             proxyOrigin: trickyOrigin,
-            graphQLQuery: null
+            graphQL: null
         );
 
         using JsonDocument document = JsonDocument.Parse(result);
@@ -190,7 +190,7 @@ public sealed class ApiUrlRewriterTests : TestBase
         ReadOnlyMemory<byte> result = ApiUrlRewriter.RewriteJsonBody(
             body: Encoding.UTF8.GetBytes(json),
             proxyOrigin: PROXY_ORIGIN,
-            graphQLQuery: null
+            graphQL: null
         );
 
         return Encoding.UTF8.GetString(result.Span);
@@ -202,7 +202,7 @@ public sealed class ApiUrlRewriterTests : TestBase
         ReadOnlyMemory<byte> result = ApiUrlRewriter.RewriteJsonBody(
             body: body,
             proxyOrigin: PROXY_ORIGIN,
-            graphQLQuery: null
+            graphQL: null
         );
 
         Assert.True(condition: result.Equals(expected), userMessage: "Should return the original body");

@@ -80,23 +80,18 @@ public static partial class MergeGate
             : MergeGateDecision.Block(NotMergeableReason(null));
     }
 
-    public static MergeGateDecision CheckGraphQL(in JsonElement body)
+    public static MergeGateDecision CheckGraphQL(GraphQLRequest request)
     {
-        if (!IsGraphQLMergePullRequestMutation(body))
+        if (!IsGraphQLMergePullRequestMutation(request))
         {
             return MergeGateDecision.NotGated;
         }
 
-        string? pullRequestId = MergePullRequestIdExtractor.Extract(body);
+        string? pullRequestId = MergePullRequestIdExtractor.Extract(request);
 
         return pullRequestId is null
             ? MergeGateDecision.Block(UNDETERMINED_PULL_REQUEST_REASON)
             : MergeGateDecision.LookUp(BuildGraphQLLookup(pullRequestId));
-    }
-
-    public static string? ExtractGraphQLMergePullRequestId(in JsonElement body)
-    {
-        return MergePullRequestIdExtractor.Extract(body);
     }
 
     public static string? ParseMergeStateStatus(string responseBody)
@@ -134,10 +129,10 @@ public static partial class MergeGate
         return mergeStateStatus is not null && AllowedMergeStates.Contains(mergeStateStatus);
     }
 
-    private static bool IsGraphQLMergePullRequestMutation(in JsonElement body)
+    private static bool IsGraphQLMergePullRequestMutation(GraphQLRequest request)
     {
         return GraphQLBlocklist
-            .ExtractMutationNames(body: body, candidateNames: MergePullRequestMutation)
+            .ExtractMutationNames(request: request, candidateNames: MergePullRequestMutation)
             .Contains(value: MERGE_PULL_REQUEST_MUTATION, comparer: StringComparer.Ordinal);
     }
 

@@ -15,37 +15,15 @@ internal static class GraphQLMutationParser
 
     private static readonly ParserOptions Options = new() { Ignore = IgnoreOptions.All, MaxDepth = MAX_DEPTH };
 
-    public static IReadOnlySet<string>? ParseMutationRootFields(string query)
+    public static bool ContainsOnlyQueries(GraphQLDocument document)
     {
-        IReadOnlyList<GraphQLField>? fields = ParseMutationRootFieldNodes(query);
-
-        // The real field name, never the alias: `x: updateRef(...)` still runs updateRef.
-        return fields is null
-            ? null
-            : new HashSet<string>(
-                collection: fields.Select(field => field.Name.StringValue),
-                comparer: StringComparer.Ordinal
-            );
-    }
-
-    public static IReadOnlyList<GraphQLField>? ParseMutationRootFieldNodes(string query)
-    {
-        GraphQLDocument? document = TryParse(query);
-
-        return document is null ? null : CollectMutationRootFields(document);
-    }
-
-    // Null when the document does not parse, so the caller can apply its own fallback.
-    public static bool? ContainsOnlyQueries(string query)
-    {
-        GraphQLDocument? document = TryParse(query);
-
         return document
-            ?.Definitions.OfType<GraphQLOperationDefinition>()
+            .Definitions.OfType<GraphQLOperationDefinition>()
             .All(operation => operation.Operation == OperationType.Query);
     }
 
-    private static GraphQLDocument? TryParse(string query)
+    // Null when the document does not parse, so the caller can apply its own fallback.
+    public static GraphQLDocument? TryParse(string query)
     {
         try
         {
@@ -63,7 +41,7 @@ internal static class GraphQLMutationParser
     // Every mutation operation is inspected, not only the one operationName selects,
     // so a harmless leading operation cannot hide a later blocked one.
     // Iterative rather than recursive: a long chain of fragment spreads is not bounded by the parser's depth limit.
-    private static List<GraphQLField> CollectMutationRootFields(GraphQLDocument document)
+    public static IReadOnlyList<GraphQLField> CollectMutationRootFields(GraphQLDocument document)
     {
         IReadOnlyDictionary<string, GraphQLFragmentDefinition> fragments = GetFragments(document);
         Stack<GraphQLSelectionSet> pending = new(

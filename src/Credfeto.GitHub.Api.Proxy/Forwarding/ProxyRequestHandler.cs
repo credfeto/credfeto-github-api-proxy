@@ -138,7 +138,7 @@ public sealed partial class ProxyRequestHandler
                 Body: forwardedBody,
                 HasBody: body.HasBody,
                 Json: body.Json,
-                GraphQLQuery: body.GraphQLQuery
+                GraphQL: body.GraphQL
             )
         );
     }
@@ -175,23 +175,25 @@ public sealed partial class ProxyRequestHandler
             return null;
         }
 
-        return body.Json is { } json && IsGraphQLPost(method: method, path: target.Path)
-            ? await this.ApplyGraphQLPolicyAsync(context: context, body: body, json: json, credential: credential)
+        // ReadBodyAsync parses every GraphQL POST body, so GraphQL is set exactly when this is a GraphQL POST
+        // with a body.
+        return body.GraphQL is { } graphQL
+            ? await this.ApplyGraphQLPolicyAsync(context: context, body: body, graphQL: graphQL, credential: credential)
             : body.Bytes;
     }
 
     private async ValueTask<ReadOnlyMemory<byte>?> ApplyGraphQLPolicyAsync(
         HttpContext context,
         ParsedBody body,
-        JsonElement json,
+        GraphQLRequest graphQL,
         CredentialPair credential
     )
     {
-        BlockResult blocklist = GraphQLBlocklist.Check(json);
+        BlockResult blocklist = GraphQLBlocklist.Check(graphQL);
         BlockResult result = blocklist.Blocked
             ? blocklist
             : await this.ApplyMergeGateAsync(
-                decision: MergeGate.CheckGraphQL(json),
+                decision: MergeGate.CheckGraphQL(graphQL),
                 credential: credential,
                 cancellationToken: context.RequestAborted
             );
@@ -255,7 +257,7 @@ public sealed partial class ProxyRequestHandler
 
         if (!parseAsJson)
         {
-            return new(Bytes: bytes, HasBody: HasBody(context.Request), Json: null, GraphQLQuery: null);
+            return new(Bytes: bytes, HasBody: HasBody(context.Request), Json: null, GraphQL: null);
         }
 
         JsonElement? json = ParseJson(bytes);
@@ -275,7 +277,8 @@ public sealed partial class ProxyRequestHandler
             Bytes: bytes,
             HasBody: true,
             Json: element,
-            GraphQLQuery: isGraphQLPost ? GraphQLBlocklist.GetQuery(element) : null
+            // Parsed once here and shared by the blocklist, the merge gate, the cache policy and the admin-merge mask.
+            GraphQL: isGraphQLPost ? GraphQLRequest.Parse(element) : null
         );
     }
 
@@ -431,8 +434,13 @@ public sealed partial class ProxyRequestHandler
     private static partial Regex GraphQLOperation();
 
     [DebuggerDisplay("{Bytes.Length} bytes, Operation: {Operation}")]
-    private sealed record ParsedBody(ReadOnlyMemory<byte> Bytes, bool HasBody, JsonElement? Json, string? GraphQLQuery)
+    private sealed record ParsedBody(
+        ReadOnlyMemory<byte> Bytes,
+        bool HasBody,
+        JsonElement? Json,
+        GraphQLRequest? GraphQL
+    )
     {
-        public string? Operation => DescribeOperation(this.GraphQLQuery);
+        public string? Operation => DescribeOperation(this.GraphQL?.Query);
     }
 }

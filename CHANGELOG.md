@@ -62,6 +62,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - The .NET server targets linux-x64 only
 - README documents UID 1654 read-only container, /ping vs /health, and headers not forwarded
 - The .NET server exits with codes 1-5 for credentials errors, checked by the Docker build
+- GraphQL request bodies are parsed once per request and shared by every policy check
 ### Deprecated
 ### Removed
 ### Deployment Changes

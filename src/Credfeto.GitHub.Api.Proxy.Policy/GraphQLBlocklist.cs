@@ -11,8 +11,6 @@ public static partial class GraphQLBlocklist
     private const string BATCHED_REQUEST_REASON =
         "Batched/array GraphQL request bodies are not supported by this proxy";
 
-    private const string QUERY_PROPERTY = "query";
-
     private static readonly IReadOnlyList<GraphQLBlockRule> Rules =
     [
         GitObjectRule("createCommitOnBranch"),
@@ -31,16 +29,16 @@ public static partial class GraphQLBlocklist
 
     private static readonly IReadOnlyList<string> BlockedMutationNames = [.. Rules.Select(rule => rule.MutationName)];
 
-    public static BlockResult Check(in JsonElement body)
+    public static BlockResult Check(GraphQLRequest request)
     {
         // GitHub does not document batched GraphQL requests, and an array has no single query to inspect,
         // so letting one through would mean letting its mutations through unchecked.
-        if (body.ValueKind == JsonValueKind.Array)
+        if (request.Body.ValueKind == JsonValueKind.Array)
         {
             return BlockResult.Block(BATCHED_REQUEST_REASON);
         }
 
-        IReadOnlyList<string> names = ExtractMutations(body);
+        IReadOnlyList<string> names = ExtractMutations(request);
         GraphQLBlockRule? rule = Rules.FirstOrDefault(candidate =>
             names.Contains(value: candidate.MutationName, comparer: StringComparer.Ordinal)
         );
@@ -48,14 +46,14 @@ public static partial class GraphQLBlocklist
         return rule is null ? BlockResult.Allowed : BlockResult.Block(rule.Reason);
     }
 
-    public static IReadOnlyList<string> ExtractMutations(in JsonElement body)
+    public static IReadOnlyList<string> ExtractMutations(GraphQLRequest request)
     {
-        return ExtractMutationNames(body: body, candidateNames: BlockedMutationNames);
+        return ExtractMutationNames(request: request, candidateNames: BlockedMutationNames);
     }
 
-    public static IReadOnlyList<string> ExtractMutationNames(in JsonElement body, IEnumerable<string> candidateNames)
+    public static IReadOnlyList<string> ExtractMutationNames(GraphQLRequest request, IEnumerable<string> candidateNames)
     {
-        string? query = GetQuery(body);
+        string? query = request.Query;
 
         if (query is null || !MutationKeyword().IsMatch(query))
         {
@@ -63,28 +61,27 @@ public static partial class GraphQLBlocklist
         }
 
         IReadOnlyList<string> candidates = [.. candidateNames.Distinct(StringComparer.Ordinal)];
-        IReadOnlySet<string>? rootFields = GraphQLMutationParser.ParseMutationRootFields(query);
 
         // GitHub's parser may still accept a document this one rejects, so an unparseable document
         // fails closed on any candidate name appearing anywhere in it.
-        return rootFields is null
-            ?
+        if (request.MutationRootFields is not { } rootFields)
+        {
+            return
             [
                 .. candidates.Where(candidate =>
                     query.Contains(value: candidate, comparisonType: StringComparison.Ordinal)
                 ),
-            ]
-            : [.. candidates.Where(rootFields.Contains)];
-    }
+            ];
+        }
 
-    public static string? GetQuery(in JsonElement body)
-    {
-        return
-            body.ValueKind == JsonValueKind.Object
-            && body.TryGetProperty(propertyName: QUERY_PROPERTY, out JsonElement query)
-            && query.ValueKind == JsonValueKind.String
-            ? query.GetString()
-            : null;
+        // The real field name, never the alias: `x: updateRef(...)` still runs updateRef.
+        HashSet<string> rootFieldNames =
+        [
+            with(StringComparer.Ordinal),
+            .. rootFields.Select(field => field.Name.StringValue),
+        ];
+
+        return [.. candidates.Where(rootFieldNames.Contains)];
     }
 
     private static GraphQLBlockRule GitObjectRule(string mutationName)

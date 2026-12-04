@@ -35,15 +35,16 @@ public static partial class ApiUrlRewriter
             : text;
     }
 
-    // graphQLQuery is the request's query for a GraphQL response, or null for REST. Admin-merge masking runs in
-    // the same pass as the URL rewrite; without a query only the field's own name is masked, as the original did.
+    // graphQL is the parsed request for a GraphQL response, or null for REST. Admin-merge masking runs in the
+    // same pass as the URL rewrite; without a query only the field's own name is masked, as the original did.
     public static ReadOnlyMemory<byte> RewriteJsonBody(
         ReadOnlyMemory<byte> body,
         string proxyOrigin,
-        string? graphQLQuery
+        GraphQLRequest? graphQL
     )
     {
         ReadOnlySpan<byte> span = body.Span;
+        string? graphQLQuery = graphQL?.Query;
 
         if (span.IndexOf(ApiHostUtf8) < 0 && (graphQLQuery is null || CannotHoldMaskedField(span, graphQLQuery)))
         {
@@ -55,7 +56,7 @@ public static partial class ApiUrlRewriter
             List<JsonBodySplice.Edit> replacements = FindReplacements(
                 body: body,
                 proxyOrigin: proxyOrigin,
-                maskKeys: AdminMergeMaskKeys.ForQuery(graphQLQuery)
+                maskKeys: AdminMergeMaskKeys.ForQuery(graphQL)
             );
 
             return JsonBodySplice.Apply(body: body, edits: CollectionsMarshal.AsSpan(replacements));

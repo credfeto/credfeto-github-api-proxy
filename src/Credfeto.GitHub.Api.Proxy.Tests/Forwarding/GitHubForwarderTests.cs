@@ -299,7 +299,7 @@ public sealed class GitHubForwarderTests : TestBase
         await this.ForwardAsync(
             handler: handler,
             context: context,
-            request: Post(path: "/repos/alice/myrepo/issues", body: "hello", json: null, graphQLQuery: null),
+            request: Post(path: "/repos/alice/myrepo/issues", body: "hello", json: null, graphQL: null),
             limits: ForwardingLimits.Default with
             {
                 MaxDiagnosticBytes = 8,
@@ -337,7 +337,6 @@ public sealed class GitHubForwarderTests : TestBase
     [Fact]
     public async Task ReportsABufferedServerErrorForAGraphQLPostAsync()
     {
-        const string query = "mutation { addStar }";
         const string errorBody = """{"errors":[{"message":"Something went wrong"}]}""";
 
         using FakeUpstreamHandler handler = new(
@@ -356,16 +355,12 @@ public sealed class GitHubForwarderTests : TestBase
         await using MemoryStream responseBody = new();
         DefaultHttpContext context = CreateContext(method: "POST", responseBody: responseBody);
         const string requestBody = """{"query":"mutation { addStar }"}""";
+        JsonElement json = JsonElement.Parse(requestBody);
 
         await this.ForwardAsync(
             handler: handler,
             context: context,
-            request: Post(
-                path: "/graphql",
-                body: requestBody,
-                json: JsonElement.Parse(requestBody),
-                graphQLQuery: query
-            ),
+            request: Post(path: "/graphql", body: requestBody, json: json, graphQL: GraphQLRequest.Parse(json)),
             limits: ForwardingLimits.Default with
             {
                 MaxDiagnosticBytes = 8,
@@ -581,11 +576,11 @@ public sealed class GitHubForwarderTests : TestBase
             Body: ReadOnlyMemory<byte>.Empty,
             HasBody: false,
             Json: null,
-            GraphQLQuery: null
+            GraphQL: null
         );
     }
 
-    private static ForwardRequest Post(string path, string body, JsonElement? json, string? graphQLQuery)
+    private static ForwardRequest Post(string path, string body, JsonElement? json, GraphQLRequest? graphQL)
     {
         return new(
             Target: new(PathAndQuery: path, Path: path),
@@ -593,7 +588,7 @@ public sealed class GitHubForwarderTests : TestBase
             Body: Encoding.UTF8.GetBytes(body),
             HasBody: true,
             Json: json,
-            GraphQLQuery: graphQLQuery
+            GraphQL: graphQL
         );
     }
 

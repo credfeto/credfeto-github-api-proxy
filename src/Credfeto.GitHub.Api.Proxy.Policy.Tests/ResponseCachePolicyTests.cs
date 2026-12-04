@@ -14,7 +14,7 @@ public sealed class ResponseCachePolicyTests : TestBase
     public static void GetIsCacheable(string url)
     {
         Assert.True(
-            ResponseCachePolicy.IsCacheable(method: "GET", url: url, body: null),
+            ResponseCachePolicy.IsCacheable(method: "GET", url: url, graphQL: null),
             userMessage: "GET should be cacheable"
         );
     }
@@ -33,7 +33,7 @@ public sealed class ResponseCachePolicyTests : TestBase
     public static void GraphQLQueryIsCacheable(string url, string query)
     {
         Assert.True(
-            ResponseCachePolicy.IsCacheable(method: "POST", url: url, body: QueryBody(query)),
+            ResponseCachePolicy.IsCacheable(method: "POST", url: url, graphQL: QueryBody(query)),
             userMessage: "GraphQL query should be cacheable"
         );
     }
@@ -55,7 +55,7 @@ public sealed class ResponseCachePolicyTests : TestBase
     public static void GraphQLMutationOrSubscriptionIsNotCacheable(string query)
     {
         Assert.False(
-            ResponseCachePolicy.IsCacheable(method: "POST", url: "/graphql", body: QueryBody(query)),
+            ResponseCachePolicy.IsCacheable(method: "POST", url: "/graphql", graphQL: QueryBody(query)),
             userMessage: "Mutation or subscription should not be cacheable"
         );
     }
@@ -78,7 +78,7 @@ public sealed class ResponseCachePolicyTests : TestBase
     public static void OtherRequestsAreNotCacheable(string method, string url, string body)
     {
         Assert.False(
-            ResponseCachePolicy.IsCacheable(method: method, url: url, body: Parse(body)),
+            ResponseCachePolicy.IsCacheable(method: method, url: url, graphQL: Parse(body)),
             userMessage: "Request should not be cacheable"
         );
     }
@@ -87,7 +87,7 @@ public sealed class ResponseCachePolicyTests : TestBase
     public static void PostGraphQLWithoutBodyIsNotCacheable()
     {
         Assert.False(
-            ResponseCachePolicy.IsCacheable(method: "POST", url: "/graphql", body: null),
+            ResponseCachePolicy.IsCacheable(method: "POST", url: "/graphql", graphQL: null),
             userMessage: "Missing body should not be cacheable"
         );
     }
@@ -95,25 +95,25 @@ public sealed class ResponseCachePolicyTests : TestBase
     [Fact]
     public static void RepeatedQueryPropertyUsesTheLastValue()
     {
-        JsonElement body = Parse("{\"query\":\"query { a }\",\"query\":\"mutation { b }\"}");
+        GraphQLRequest body = Parse("{\"query\":\"query { a }\",\"query\":\"mutation { b }\"}");
 
         Assert.False(
-            ResponseCachePolicy.IsCacheable(method: "POST", url: "/graphql", body: body),
+            ResponseCachePolicy.IsCacheable(method: "POST", url: "/graphql", graphQL: body),
             userMessage: "Last query value is a mutation"
         );
     }
 
-    private static JsonElement QueryBody(string query)
+    private static GraphQLRequest QueryBody(string query)
     {
         JsonObject body = new() { ["query"] = query };
 
         return Parse(body.ToJsonString());
     }
 
-    private static JsonElement Parse(string json)
+    private static GraphQLRequest Parse(string json)
     {
         using JsonDocument document = JsonDocument.Parse(json);
 
-        return document.RootElement.Clone();
+        return GraphQLRequest.Parse(document.RootElement.Clone());
     }
 }
