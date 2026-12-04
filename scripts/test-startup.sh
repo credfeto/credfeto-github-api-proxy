@@ -1,8 +1,8 @@
 #!/bin/sh
-# Startup tests run in the Dockerfile's tester stage against the published server binary.
+# Startup tests run against the published server binary.
 #
 # Each test confirms the server exits (or starts) as expected for a given credentials setup.
-# Any failure makes this script exit non-zero, which fails the Docker build.
+# Any failure makes this script exit non-zero.
 #
 # Exit-code contract (the CredentialsError values in src/Credfeto.GitHub.Api.Proxy.Policy):
 #   1  - CREDENTIALS_FILE not set
