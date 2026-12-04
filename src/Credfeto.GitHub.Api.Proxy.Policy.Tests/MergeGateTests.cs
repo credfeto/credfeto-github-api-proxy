@@ -266,6 +266,58 @@ public sealed class MergeGateTests : TestBase
         Assert.Equal(expected: "PR_REAL_TARGET", actual: MergeGate.ExtractGraphQLMergePullRequestId(QueryBody(query)));
     }
 
+    [Theory]
+    [InlineData(
+        "# mergePullRequest(input:{pullRequestId:\"PR_DECOY_CLEAN\"})\nmutation { mergePullRequest,(input:{pullRequestId:\"PR_REAL_TARGET\"}){clientMutationId} }"
+    )]
+    [InlineData(
+        "# mergePullRequest(input:{pullRequestId:\"PR_DECOY_CLEAN\"})\nmutation { mergePullRequest # hidden\n(input:{pullRequestId:\"PR_REAL_TARGET\"}){clientMutationId} }"
+    )]
+    [InlineData(
+        "mutation { c: addComment(input:{body:\"mergePullRequest(input:{pullRequestId:\\\"PR_DECOY_CLEAN\\\"})\"}){clientMutationId} mergePullRequest,(input:{pullRequestId:\"PR_REAL_TARGET\"}){clientMutationId} }"
+    )]
+    [InlineData(
+        "mutation { c: addComment(input:{body:\"\"\"mergePullRequest(input:{pullRequestId:\"PR_DECOY_CLEAN\"})\"\"\"}){clientMutationId} mergePullRequest,(input:{pullRequestId:\"PR_REAL_TARGET\"}){clientMutationId} }"
+    )]
+    [InlineData(
+        "mutation { ...M } fragment M on Mutation { mergePullRequest(input:{pullRequestId:\"PR_REAL_TARGET\"}){clientMutationId} }"
+    )]
+    [InlineData("mutation { mergePullRequest(input:{pullRequestId:\"PR_REAL\\u005FTARGET\"}){clientMutationId} }")]
+    public static void ReadsTheCallGitHubWouldRunNotOneHiddenInACommentOrString(string query)
+    {
+        Assert.Equal(expected: "PR_REAL_TARGET", actual: MergeGate.ExtractGraphQLMergePullRequestId(QueryBody(query)));
+    }
+
+    [Theory]
+    [InlineData(
+        "mutation { mergePullRequest(input:{pullRequestId:\"PR_a\"}, input:{pullRequestId:\"PR_b\"}){clientMutationId} }"
+    )]
+    [InlineData(
+        "mutation { mergePullRequest(input:{pullRequestId:\"PR_a\", pullRequestId:\"PR_b\"}){clientMutationId} }"
+    )]
+    [InlineData(
+        "mutation A { mergePullRequest(input:{pullRequestId:\"PR_a\"}){clientMutationId} } mutation B { mergePullRequest(input:{pullRequestId:\"PR_b\"}){clientMutationId} }"
+    )]
+    [InlineData("mutation { mergePullRequest { clientMutationId } }")]
+    [InlineData("mutation { mergePullRequest,(input:{pullRequestId:\"PR_x\"}){clientMutationId} ")]
+    public static void FailsClosedWhenTheCallIsAmbiguousOrUnparseable(string query)
+    {
+        Assert.Null(MergeGate.ExtractGraphQLMergePullRequestId(QueryBody(query)));
+    }
+
+    [Fact]
+    public static void CheckGraphQLBlocksAMergeHiddenBehindAComma()
+    {
+        MergeGateDecision decision = MergeGate.CheckGraphQL(
+            QueryBody(
+                "# mergePullRequest(input:{pullRequestId:\"PR_DECOY_CLEAN\"})\nmutation { mergePullRequest,(input:{pullRequestId:\"PR_REAL_TARGET\"}){clientMutationId} }"
+            )
+        );
+
+        JsonElement lookup = Parse(decision.LookupRequestBody ?? "null");
+        Assert.Equal(expected: "PR_REAL_TARGET", actual: lookup.GetProperty("variables").GetProperty("id").GetString());
+    }
+
     [Fact]
     public static void CheckGraphQLDoesNotGateOtherOperations()
     {

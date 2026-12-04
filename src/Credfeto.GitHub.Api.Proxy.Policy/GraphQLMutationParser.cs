@@ -17,6 +17,19 @@ internal static class GraphQLMutationParser
 
     public static IReadOnlySet<string>? ParseMutationRootFields(string query)
     {
+        IReadOnlyList<GraphQLField>? fields = ParseMutationRootFieldNodes(query);
+
+        // The real field name, never the alias: `x: updateRef(...)` still runs updateRef.
+        return fields is null
+            ? null
+            : new HashSet<string>(
+                collection: fields.Select(field => field.Name.StringValue),
+                comparer: StringComparer.Ordinal
+            );
+    }
+
+    public static IReadOnlyList<GraphQLField>? ParseMutationRootFieldNodes(string query)
+    {
         GraphQLDocument? document = TryParse(query);
 
         return document is null ? null : CollectMutationRootFields(document);
@@ -40,7 +53,7 @@ internal static class GraphQLMutationParser
     // Every mutation operation is inspected, not only the one operationName selects,
     // so a harmless leading operation cannot hide a later blocked one.
     // Iterative rather than recursive: a long chain of fragment spreads is not bounded by the parser's depth limit.
-    private static HashSet<string> CollectMutationRootFields(GraphQLDocument document)
+    private static List<GraphQLField> CollectMutationRootFields(GraphQLDocument document)
     {
         IReadOnlyDictionary<string, GraphQLFragmentDefinition> fragments = GetFragments(document);
         Stack<GraphQLSelectionSet> pending = new(
@@ -50,7 +63,7 @@ internal static class GraphQLMutationParser
                 .Select(operation => operation.SelectionSet)
         );
         HashSet<string> visitedFragments = [with(StringComparer.Ordinal)];
-        HashSet<string> names = [with(StringComparer.Ordinal)];
+        List<GraphQLField> fields = [];
 
         while (pending.TryPop(out GraphQLSelectionSet? selectionSet))
         {
@@ -58,8 +71,7 @@ internal static class GraphQLMutationParser
             {
                 if (selection is GraphQLField field)
                 {
-                    // The real field name, never the alias: `x: updateRef(...)` still runs updateRef.
-                    names.Add(field.Name.StringValue);
+                    fields.Add(field);
                 }
                 else if (selection is GraphQLInlineFragment inlineFragment)
                 {
@@ -80,7 +92,7 @@ internal static class GraphQLMutationParser
             }
         }
 
-        return names;
+        return fields;
     }
 
     private static IReadOnlyDictionary<string, GraphQLFragmentDefinition> GetFragments(GraphQLDocument document)

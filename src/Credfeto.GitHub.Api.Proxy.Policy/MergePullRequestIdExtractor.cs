@@ -1,50 +1,62 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
-using System.Text.RegularExpressions;
+using GraphQLParser.AST;
 
 namespace Credfeto.GitHub.Api.Proxy.Policy;
 
 // Reads the argument actually bound to mergePullRequest's input:, never a same-named variables.input
 // the call may not reference: trusting that by name would let a caller merge one PR while the gate
-// inspects a cleanly-mergeable decoy. Anything that cannot be resolved unambiguously fails closed.
-internal static partial class MergePullRequestIdExtractor
+// inspects a cleanly-mergeable decoy. The document is parsed rather than pattern-matched, so a comment,
+// a string or an insignificant comma cannot make the gate read a different call from the one GitHub runs.
+// Anything that cannot be resolved unambiguously fails closed.
+internal static class MergePullRequestIdExtractor
 {
+    private const string MERGE_PULL_REQUEST_FIELD = "mergePullRequest";
+
+    private const string INPUT_ARGUMENT = "input";
+
     private const string VARIABLES_PROPERTY = "variables";
 
     private const string PULL_REQUEST_ID_PROPERTY = "pullRequestId";
-
-    private const string ARGUMENT_GROUP = "argument";
-
-    private const string VALUE_GROUP = "value";
-
-    private const string BLOCK_STRING_DELIMITER = "\"\"\"";
-
-    private const RegexOptions OPTIONS = RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture;
-
-    // The JavaScript original's \s also matches the byte order mark, which .NET's does not.
-    private const string WHITESPACE = @"[\s﻿]*";
 
     public static string? Extract(in JsonElement body)
     {
         string? query = GraphQLBlocklist.GetQuery(body);
 
-        if (query is null || MergePullRequestCall().Count(query) != 1)
+        if (query is null)
         {
             return null;
         }
 
-        Match argument = MergePullRequestArgumentStart().Match(query);
+        IReadOnlyList<GraphQLField>? fields = GraphQLMutationParser.ParseMutationRootFieldNodes(query);
 
-        if (!argument.Success)
+        if (fields is null)
         {
             return null;
         }
 
-        string value = argument.Groups[ARGUMENT_GROUP].Value;
+        // The real field name, never the alias: `x: mergePullRequest(...)` still merges.
+        GraphQLField? merge = SingleOrDefault(
+            fields.Where(field => StringComparer.Ordinal.Equals(x: field.Name.StringValue, y: MERGE_PULL_REQUEST_FIELD))
+        );
 
-        return value[0] == '$'
-            ? ReadVariablePullRequestId(body: body, variableName: value[1..])
-            : ReadInlinePullRequestId(query: query, openIndex: argument.Index + argument.Length - 1);
+        GraphQLValue? input = SingleOrDefault(
+            merge
+                ?.Arguments?.Items.Where(argument =>
+                    StringComparer.Ordinal.Equals(x: argument.Name.StringValue, y: INPUT_ARGUMENT)
+                )
+                .Select(argument => argument.Value)
+                ?? []
+        );
+
+        return input switch
+        {
+            GraphQLVariable variable => ReadVariablePullRequestId(body: body, variableName: variable.Name.StringValue),
+            GraphQLObjectValue inline => ReadInlinePullRequestId(inline),
+            _ => null,
+        };
     }
 
     private static string? ReadVariablePullRequestId(in JsonElement body, string variableName)
@@ -60,156 +72,27 @@ internal static partial class MergePullRequestIdExtractor
             : null;
     }
 
-    private static string? ReadInlinePullRequestId(string query, int openIndex)
-    {
-        int? closeIndex = FindMatchingBrace(query: query, openIndex: openIndex);
-
-        return closeIndex is null
-            ? null
-            : ReadTopLevelPullRequestId(query: query, start: openIndex + 1, end: closeIndex.Value - 1);
-    }
-
-    // Comments and strings are lexically opaque to GraphQL, but a plain regex has no concept of either,
-    // so a } or a decoy field inside one could truncate or impersonate syntax GitHub's parser reads differently.
-    private static int? SkipNoise(string query, int index)
-    {
-        if (query[index] == '#')
-        {
-            int newline = query.AsSpan(index).IndexOf('\n');
-
-            return newline == -1 ? query.Length : index + newline + 1;
-        }
-
-        if (query.AsSpan(index).StartsWith(value: BLOCK_STRING_DELIMITER, comparisonType: StringComparison.Ordinal))
-        {
-            int end = query.IndexOf(
-                value: BLOCK_STRING_DELIMITER,
-                startIndex: index + BLOCK_STRING_DELIMITER.Length,
-                comparisonType: StringComparison.Ordinal
-            );
-
-            return end == -1 ? query.Length : end + BLOCK_STRING_DELIMITER.Length;
-        }
-
-        return query[index] == '"' ? SkipString(query: query, index: index) : null;
-    }
-
-    private static int SkipString(string query, int index)
-    {
-        int position = index + 1;
-
-        while (position < query.Length && query[position] != '"')
-        {
-            position += query[position] == '\\' ? 2 : 1;
-        }
-
-        return Math.Min(val1: position + 1, val2: query.Length);
-    }
-
-    private static int? FindMatchingBrace(string query, int openIndex)
-    {
-        int depth = 0;
-        int index = openIndex;
-
-        while (index < query.Length)
-        {
-            int? skip = SkipNoise(query: query, index: index);
-
-            if (skip is not null)
-            {
-                index = skip.Value;
-
-                continue;
-            }
-
-            depth += BraceDelta(query[index]);
-
-            if (depth == 0)
-            {
-                return index + 1;
-            }
-
-            ++index;
-        }
-
-        return null;
-    }
-
     // Only a field directly inside the input object counts, never one nested in an inner object,
-    // where a decoy is not the input GitHub's parser reads.
-    private static string? ReadTopLevelPullRequestId(string query, int start, int end)
+    // and a repeated field is ambiguous, so it fails closed.
+    private static string? ReadInlinePullRequestId(GraphQLObjectValue input)
     {
-        int depth = 0;
-        int index = start;
+        GraphQLValue? pullRequestId = SingleOrDefault(
+            input
+                .Fields?.Where(field =>
+                    StringComparer.Ordinal.Equals(x: field.Name.StringValue, y: PULL_REQUEST_ID_PROPERTY)
+                )
+                .Select(field => field.Value)
+                ?? []
+        );
 
-        while (index < end)
-        {
-            int? skip = SkipNoise(query: query, index: index);
-
-            if (skip is not null)
-            {
-                index = skip.Value;
-
-                continue;
-            }
-
-            int delta = BraceDelta(query[index]);
-
-            if (delta == 0 && depth == 0)
-            {
-                Match field = PullRequestIdField().Match(input: query, beginning: index, length: end - index);
-
-                if (field.Success)
-                {
-                    return field.Groups[VALUE_GROUP].Value;
-                }
-            }
-
-            depth += delta;
-            ++index;
-        }
-
-        return null;
+        return pullRequestId is GraphQLStringValue value ? value.Value.ToString() : null;
     }
 
-    private static int BraceDelta(char character)
+    private static T? SingleOrDefault<T>(IEnumerable<T> candidates)
+        where T : class
     {
-        return character switch
-        {
-            '{' => 1,
-            '}' => -1,
-            _ => 0,
-        };
+        List<T> matches = [.. candidates.Take(2)];
+
+        return matches.Count == 1 ? matches[0] : null;
     }
-
-    [GeneratedRegex(
-        pattern: "mergePullRequest" + WHITESPACE + @"\(",
-        options: OPTIONS,
-        matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
-    )]
-    private static partial Regex MergePullRequestCall();
-
-    [GeneratedRegex(
-        pattern: "mergePullRequest"
-            + WHITESPACE
-            + @"\("
-            + WHITESPACE
-            + "input"
-            + WHITESPACE
-            + ":"
-            + WHITESPACE
-            + @"(?<argument>\$[A-Za-z_][A-Za-z0-9_]*|\{)",
-        options: OPTIONS,
-        matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
-    )]
-    private static partial Regex MergePullRequestArgumentStart();
-
-    // With Match(input, beginning, length) the ^ anchors at beginning and the match cannot run past
-    // the end of the input object, as with the JavaScript original's slice.
-    [GeneratedRegex(
-        pattern: "^pullRequestId" + WHITESPACE + ":" + WHITESPACE + "\"(?<value>[^\"]*)\"",
-        options: OPTIONS,
-        matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
-    )]
-    private static partial Regex PullRequestIdField();
 }
