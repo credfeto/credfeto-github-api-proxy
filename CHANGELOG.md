@@ -58,6 +58,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Updated actions to Node.js 24: checkout v6.0.3, setup-buildx-action v4.1.0, build-push-action v7.2.0
 - Stage 1 of .NET 11 Native AOT rewrite: solution scaffold, /ping, --self-test/--health-check
 - Replace Node Dockerfile with chiseled non-root .NET image and update compose
+- The .NET server targets linux-x64 only
 ### Deprecated
 ### Removed
 ### Deployment Changes

@@ -338,8 +338,8 @@ template) with one or more `{proxyToken, githubPat}` pairs:
 chmod 644 credentials.json
 
 # The image is runtime-only: publish the Native AOT binary first, then build
-# the image with the publish output as the build context (use linux-arm64 on
-# an arm64 host)
+# the image with the publish output as the build context (linux-x64 is the
+# only supported target)
 dotnet publish src/Credfeto.GitHub.Api.Proxy/Credfeto.GitHub.Api.Proxy.csproj \
   --configuration Release \
   --runtime linux-x64 \
