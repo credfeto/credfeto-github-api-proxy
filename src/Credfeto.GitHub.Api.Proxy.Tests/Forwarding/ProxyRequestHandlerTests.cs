@@ -625,6 +625,27 @@ public sealed class ProxyRequestHandlerTests : TestBase
         Assert.Equal(expected: EVENT_REQUEST_COMPLETED, actual: Assert.Single(this._logger.EventIds));
     }
 
+    [Fact]
+    public async Task DoesNotReadABodyDeclaredEmptyAsync()
+    {
+        using FakeUpstreamHandler handler = CreateUpstream();
+        await using MemoryStream responseBody = new();
+        DefaultHttpContext context = CreateAuthorizedContext(
+            method: "POST",
+            path: REPO_PATH + "/issues",
+            body: null,
+            contentType: "text/plain",
+            responseBody: responseBody
+        );
+        context.Request.ContentLength = 0;
+        context.Request.Body = new FailingReadStream();
+
+        await this.HandleAsync(handler: handler, context: context, limits: ForwardingLimits.Default);
+
+        Assert.Equal(expected: StatusCodes.Status200OK, actual: context.Response.StatusCode);
+        Assert.Single(handler.Requests);
+    }
+
     private static FakeUpstreamHandler CreateUpstream(string? mergeState = "CLEAN")
     {
         string lookupBody = mergeState is null

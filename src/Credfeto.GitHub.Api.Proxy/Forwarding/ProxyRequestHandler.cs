@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http.Headers;
@@ -292,10 +293,16 @@ public sealed partial class ProxyRequestHandler
             return null;
         }
 
+        if (CannotHaveBody(context))
+        {
+            return ReadOnlyMemory<byte>.Empty;
+        }
+
+        byte[] chunk = ArrayPool<byte>.Shared.Rent(StreamBuffers.COPY_BUFFER_BYTES);
+
         try
         {
             using MemoryStream buffer = new(capacity: (int)(contentLength ?? 0));
-            byte[] chunk = new byte[StreamBuffers.COPY_BUFFER_BYTES];
             int read;
 
             while (
@@ -321,6 +328,18 @@ public sealed partial class ProxyRequestHandler
             // Kestrel's own request body limit fired first.
             return null;
         }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(chunk);
+        }
+    }
+
+    // A declared empty body, or one the server knows cannot follow (no Content-Length or chunked
+    // Transfer-Encoding on HTTP/1.1, END_STREAM on the HTTP/2 headers), needs no read buffer at all.
+    private static bool CannotHaveBody(HttpContext context)
+    {
+        return context.Request.ContentLength == 0
+            || context.Features.Get<IHttpRequestBodyDetectionFeature>() is { CanHaveBody: false };
     }
 
     private static JsonElement? ParseJson(ReadOnlyMemory<byte> bytes)
