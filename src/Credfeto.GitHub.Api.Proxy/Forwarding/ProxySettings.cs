@@ -14,6 +14,8 @@ public sealed record ProxySettings(string? PublicScheme, TimeSpan CacheTimeToLiv
 
     public const int DEFAULT_CACHE_MAX_MEGABYTES = 256;
 
+    private const long DEFAULT_CACHE_MAX_BYTES = DEFAULT_CACHE_MAX_MEGABYTES * BYTES_PER_MEGABYTE;
+
     private const string CACHE_MAX_MEGABYTES_SETTING = "CACHE_MAX_MEGABYTES";
 
     private const int MIN_CACHE_MAX_MEGABYTES = 1;
@@ -41,7 +43,7 @@ public sealed record ProxySettings(string? PublicScheme, TimeSpan CacheTimeToLiv
         this.CacheTimeToLive > MinETagTimeToLive ? this.CacheTimeToLive : MinETagTimeToLive;
 
     // The most response cache memory, counted from the stored bodies; the oldest entries are evicted past it.
-    public long CacheMaxBytes { get; init; } = DEFAULT_CACHE_MAX_MEGABYTES * BYTES_PER_MEGABYTE;
+    public long CacheMaxBytes { get; init; } = DEFAULT_CACHE_MAX_BYTES;
 
     public static ProxySettings FromConfiguration(IConfiguration configuration)
     {
@@ -58,18 +60,25 @@ public sealed record ProxySettings(string? PublicScheme, TimeSpan CacheTimeToLiv
     {
         if (value is null)
         {
-            return DEFAULT_CACHE_MAX_MEGABYTES * BYTES_PER_MEGABYTE;
+            return DEFAULT_CACHE_MAX_BYTES;
         }
 
-        if (
-            int.TryParse(s: value, style: NumberStyles.None, provider: CultureInfo.InvariantCulture, out int megabytes)
-            && megabytes is >= MIN_CACHE_MAX_MEGABYTES and <= MAX_CACHE_MAX_MEGABYTES
-        )
-        {
-            return megabytes * BYTES_PER_MEGABYTE;
-        }
+        return
+            TryParseBoundedInt(value: value, min: MIN_CACHE_MAX_MEGABYTES, max: MAX_CACHE_MAX_MEGABYTES)
+                is { } megabytes
+            ? megabytes * BYTES_PER_MEGABYTE
+            : throw new InvalidCacheMaxMegabytesException($"Invalid {CACHE_MAX_MEGABYTES_SETTING}: \"{value}\"");
+    }
 
-        throw new InvalidCacheMaxMegabytesException($"Invalid {CACHE_MAX_MEGABYTES_SETTING}: \"{value}\"");
+    // Digits only, so a sign, whitespace or thousands separator is rejected rather than silently accepted.
+    private static int? TryParseBoundedInt(string value, int min, int max)
+    {
+        return
+            int.TryParse(s: value, style: NumberStyles.None, provider: CultureInfo.InvariantCulture, out int parsed)
+            && parsed >= min
+            && parsed <= max
+            ? parsed
+            : null;
     }
 
     private static string? ParsePublicScheme(string? value)
@@ -99,14 +108,8 @@ public sealed record ProxySettings(string? PublicScheme, TimeSpan CacheTimeToLiv
             return TimeSpan.FromSeconds(DEFAULT_CACHE_TTL_SECONDS);
         }
 
-        if (
-            int.TryParse(s: value, style: NumberStyles.None, provider: CultureInfo.InvariantCulture, out int seconds)
-            && seconds is >= MIN_CACHE_TTL_SECONDS and <= MAX_CACHE_TTL_SECONDS
-        )
-        {
-            return TimeSpan.FromSeconds(seconds);
-        }
-
-        throw new InvalidCacheTtlException($"Invalid {CACHE_TTL_SECONDS_SETTING}: \"{value}\"");
+        return TryParseBoundedInt(value: value, min: MIN_CACHE_TTL_SECONDS, max: MAX_CACHE_TTL_SECONDS) is { } seconds
+            ? TimeSpan.FromSeconds(seconds)
+            : throw new InvalidCacheTtlException($"Invalid {CACHE_TTL_SECONDS_SETTING}: \"{value}\"");
     }
 }
