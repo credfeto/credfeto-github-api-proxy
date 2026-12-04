@@ -40,18 +40,32 @@ internal static class GraphQLMutationParser
 
     // Every mutation operation is inspected, not only the one operationName selects,
     // so a harmless leading operation cannot hide a later blocked one.
-    // Iterative rather than recursive: a long chain of fragment spreads is not bounded by the parser's depth limit.
     public static IReadOnlyList<GraphQLField> CollectMutationRootFields(GraphQLDocument document)
     {
-        IReadOnlyDictionary<string, GraphQLFragmentDefinition> fragments = GetFragments(document);
-        Stack<GraphQLSelectionSet> pending = new(
-            document
-                .Definitions.OfType<GraphQLOperationDefinition>()
-                .Where(operation => operation.Operation == OperationType.Mutation)
-                .Select(operation => operation.SelectionSet)
-        );
+        return
+        [
+            .. EnumerateFields(
+                selectionSets: document
+                    .Definitions.OfType<GraphQLOperationDefinition>()
+                    .Where(operation => operation.Operation == OperationType.Mutation)
+                    .Select(operation => operation.SelectionSet),
+                fragments: GetFragments(document),
+                includeNestedFields: false
+            ),
+        ];
+    }
+
+    // Every field in the selection sets, looking through inline fragments. A spread is followed only when its fragment
+    // is in fragments, and a field's own selections are visited only when includeNestedFields is set.
+    // Iterative rather than recursive: a long chain of fragment spreads is not bounded by the parser's depth limit.
+    public static IEnumerable<GraphQLField> EnumerateFields(
+        IEnumerable<GraphQLSelectionSet> selectionSets,
+        IReadOnlyDictionary<string, GraphQLFragmentDefinition> fragments,
+        bool includeNestedFields
+    )
+    {
+        Stack<GraphQLSelectionSet> pending = new(selectionSets);
         HashSet<string> visitedFragments = [with(StringComparer.Ordinal)];
-        List<GraphQLField> fields = [];
 
         while (pending.TryPop(out GraphQLSelectionSet? selectionSet))
         {
@@ -59,7 +73,12 @@ internal static class GraphQLMutationParser
             {
                 if (selection is GraphQLField field)
                 {
-                    fields.Add(field);
+                    yield return field;
+
+                    if (includeNestedFields && field.SelectionSet is { } fieldSelections)
+                    {
+                        pending.Push(fieldSelections);
+                    }
                 }
                 else if (selection is GraphQLInlineFragment inlineFragment)
                 {
@@ -79,8 +98,6 @@ internal static class GraphQLMutationParser
                 }
             }
         }
-
-        return fields;
     }
 
     private static IReadOnlyDictionary<string, GraphQLFragmentDefinition> GetFragments(GraphQLDocument document)

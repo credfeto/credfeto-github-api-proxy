@@ -20,6 +20,11 @@ internal static partial class AdminMergeMaskKeys
         StringComparer.Ordinal
     );
 
+    private static readonly IReadOnlyDictionary<string, GraphQLFragmentDefinition> NoFragments = FrozenDictionary<
+        string,
+        GraphQLFragmentDefinition
+    >.Empty;
+
     public static IReadOnlySet<string> ForQuery(GraphQLRequest? graphQL)
     {
         // An alias can only be found next to the field's own name, so without it there is nothing to search for.
@@ -35,42 +40,27 @@ internal static partial class AdminMergeMaskKeys
     }
 
     // Every selection in every operation and fragment is visited, so an alias in a fragment counts even when the
-    // fragment is not spread, which at worst masks one extra key. Iterative so nesting cannot overflow the stack.
+    // fragment is not spread, which at worst masks one extra key; as every fragment is visited directly, spreads are
+    // not followed.
     private static HashSet<string> FromDocument(GraphQLDocument document)
     {
         HashSet<string> keys = [with(StringComparer.Ordinal), FIELD_NAME];
-        Stack<GraphQLSelectionSet> pending = new(
-            document
+        IEnumerable<GraphQLField> fields = GraphQLMutationParser.EnumerateFields(
+            selectionSets: document
                 .Definitions.OfType<GraphQLOperationDefinition>()
                 .Select(operation => operation.SelectionSet)
                 .Concat(
                     document.Definitions.OfType<GraphQLFragmentDefinition>().Select(fragment => fragment.SelectionSet)
-                )
+                ),
+            fragments: NoFragments,
+            includeNestedFields: true
         );
 
-        while (pending.TryPop(out GraphQLSelectionSet? selectionSet))
+        foreach (GraphQLField field in fields)
         {
-            foreach (ASTNode selection in selectionSet.Selections)
+            if (field.Alias is { } alias && StringComparer.Ordinal.Equals(x: field.Name.StringValue, y: FIELD_NAME))
             {
-                if (selection is GraphQLField field)
-                {
-                    if (
-                        field.Alias is { } alias
-                        && StringComparer.Ordinal.Equals(x: field.Name.StringValue, y: FIELD_NAME)
-                    )
-                    {
-                        keys.Add(alias.Name.StringValue);
-                    }
-
-                    if (field.SelectionSet is { } fieldSelections)
-                    {
-                        pending.Push(fieldSelections);
-                    }
-                }
-                else if (selection is GraphQLInlineFragment inlineFragment)
-                {
-                    pending.Push(inlineFragment.SelectionSet);
-                }
+                keys.Add(alias.Name.StringValue);
             }
         }
 
