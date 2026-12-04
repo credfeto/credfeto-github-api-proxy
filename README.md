@@ -99,6 +99,11 @@ gate it would apply to a non-admin caller:
    any lookup failure or timeout, returns **HTTP 403** — the proxy fails
    closed rather than risking a bypass.
 
+A REST merge through the numeric repository alias
+(`PUT /repositories/:repository_id/pulls/:pull_number/merge`) gives the proxy
+no owner and name to look the PR up by, so it always returns **HTTP 403**;
+use the `/repos/:owner/:repo/...` form of the endpoint instead.
+
 `enablePullRequestAutoMerge` / `disablePullRequestAutoMerge` are **not**
 gated: they schedule a merge for later rather than merging immediately, so a
 PR that isn't yet mergeable can still queue itself to land once it goes

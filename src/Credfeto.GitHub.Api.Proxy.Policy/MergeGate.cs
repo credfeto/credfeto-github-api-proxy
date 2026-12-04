@@ -27,6 +27,9 @@ public static partial class MergeGate
     private const string UNDETERMINED_PULL_REQUEST_REASON =
         "Could not determine target pull request for mergePullRequest mutation; failing closed";
 
+    private const string REPOSITORY_ID_MERGE_REASON =
+        "PR merge via /repositories/:repository_id cannot be checked for mergeStateStatus; use /repos/:owner/:repo/pulls/:pull_number/merge instead. Failing closed";
+
     private const string MERGE_STATE_BY_NUMBER_QUERY =
         "query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){mergeStateStatus}}}";
 
@@ -59,7 +62,10 @@ public static partial class MergeGate
 
         if (!match.Success)
         {
-            return MergeGateDecision.NotGated;
+            // The merge-state lookup needs the owner and name, which the numeric repository id alias does not give.
+            return RepositoryIdMergePath().IsMatch(path)
+                ? MergeGateDecision.Block(REPOSITORY_ID_MERGE_REASON)
+                : MergeGateDecision.NotGated;
         }
 
         // GraphQL's Int is 32-bit, so a larger number can never name a pull request GitHub would merge.
@@ -199,4 +205,11 @@ public static partial class MergeGate
         matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
     )]
     private static partial Regex RestMergePath();
+
+    [GeneratedRegex(
+        pattern: @"^/repositories/[^/]+/pulls/[^/]+/merge/?(?:\?|\z)",
+        options: RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture,
+        matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
+    )]
+    private static partial Regex RepositoryIdMergePath();
 }

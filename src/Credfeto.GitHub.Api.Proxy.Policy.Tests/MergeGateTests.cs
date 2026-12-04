@@ -1,3 +1,4 @@
+using System;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using FunFair.Test.Common;
@@ -96,6 +97,9 @@ public sealed class MergeGateTests : TestBase
     [InlineData("PUT", "/repos/alice/myrepo/pulls/abc/merge")]
     [InlineData("PUT", "/repos/alice/myrepo/pulls/42/merge/extra")]
     [InlineData("PUT", "/repos/alice/myrepo/pulls/42/merge\n")]
+    [InlineData("GET", "/repositories/123456/pulls/42/merge")]
+    [InlineData("PUT", "/repositories/123456/pulls/42")]
+    [InlineData("PUT", "/repositories/123456/pulls/42/merge/extra")]
     public static void CheckRestDoesNotGateOtherRequests(string method, string path)
     {
         MergeGateDecision decision = MergeGate.CheckRest(method: method, path: path);
@@ -112,6 +116,25 @@ public sealed class MergeGateTests : TestBase
 
         Assert.Equal(expected: MergeGateAction.Block, actual: decision.Action);
         Assert.Equal(expected: UNKNOWN_STATE_REASON, actual: decision.Reason);
+        Assert.Null(decision.LookupRequestBody);
+    }
+
+    [Theory]
+    [InlineData("PUT", "/repositories/123456/pulls/42/merge")]
+    [InlineData("put", "/Repositories/123456/PULLS/42/MERGE")]
+    [InlineData("PUT", "/repositories/123456/pulls/42/merge/")]
+    [InlineData("PUT", "/repositories/123456/pulls/42/merge?x=1")]
+    [InlineData("PUT", "/repositories/123456/pulls/abc/merge")]
+    public static void CheckRestFailsClosedOnAMergeThroughTheRepositoryIdAlias(string method, string path)
+    {
+        MergeGateDecision decision = MergeGate.CheckRest(method: method, path: path);
+
+        Assert.Equal(expected: MergeGateAction.Block, actual: decision.Action);
+        Assert.Contains(
+            expectedSubstring: "/repositories/:repository_id",
+            actualString: decision.Reason,
+            comparisonType: StringComparison.Ordinal
+        );
         Assert.Null(decision.LookupRequestBody);
     }
 
