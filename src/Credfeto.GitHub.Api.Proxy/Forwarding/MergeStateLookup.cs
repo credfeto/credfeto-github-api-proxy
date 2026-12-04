@@ -4,6 +4,7 @@ using System.Net.Mime;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Credfeto.GitHub.Api.Proxy.Forwarding.LoggingExtensions;
 using Credfeto.GitHub.Api.Proxy.Policy;
 using Microsoft.Extensions.Logging;
 using Microsoft.Net.Http.Headers;

@@ -1,6 +1,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 using Credfeto.GitHub.Api.Proxy.Forwarding.Exceptions;
+using Credfeto.GitHub.Api.Proxy.Forwarding.LoggingExtensions;
 using Credfeto.GitHub.Api.Proxy.Policy;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;

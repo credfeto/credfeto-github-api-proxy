@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using Credfeto.GitHub.Api.Proxy.Forwarding.LoggingExtensions;
 using Credfeto.GitHub.Api.Proxy.Json;
 using Credfeto.GitHub.Api.Proxy.Models;
 using Credfeto.GitHub.Api.Proxy.Policy;
