@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Credfeto.GitHub.Api.Proxy.Helpers;
+using Credfeto.GitHub.Api.Proxy.Helpers.Exceptions;
 using FunFair.Test.Common;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
@@ -45,7 +46,7 @@ public sealed class KestrelConfigTests : TestBase
     [InlineData("eighty")]
     public static void GetPortRejectsInvalidValues(string value)
     {
-        InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() =>
+        InvalidPortException exception = Assert.Throws<InvalidPortException>(() =>
             KestrelConfig.GetPort(BuildConfiguration(value))
         );
 

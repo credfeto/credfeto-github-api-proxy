@@ -1,6 +1,6 @@
-using System;
 using System.Globalization;
 using Credfeto.GitHub.Api.Proxy.Forwarding;
+using Credfeto.GitHub.Api.Proxy.Helpers.Exceptions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Configuration;
@@ -40,7 +40,7 @@ public static class KestrelConfig
             return port;
         }
 
-        throw new InvalidOperationException(
+        throw new InvalidPortException(
             $"{PORT_SETTING} must be a whole number between {MIN_PORT} and {MAX_PORT}, but was '{value}'"
         );
     }
