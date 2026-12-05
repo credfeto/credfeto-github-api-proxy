@@ -30,6 +30,8 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Support multiple credential pairs via a credentials.json array instead of single-pair env vars
 - Added .http test files for proxy endpoints and consumed api.github.com/uploads.github.com APIs
 - Log redacted upstream request/response detail on 5xx for proxied POSTs to diagnose PR creation
+- CACHE_MAX_MEGABYTES caps response cache memory (default 256 MiB), evicting oldest entries first
+- End-to-end smoke tests run the proxy over HTTP against a fake GitHub upstream
 ### Fixed
 - Accept /api/v3/ prefix that gh CLI prepends for non-github.com hosts
 - Graceful SIGTERM/SIGINT shutdown to prevent hang on docker compose stop
@@ -56,8 +58,15 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Document gh CLI HTTP cache caveat behind stale "malformed version:" errors (issue #66)
 - Bump vitest and @vitest/coverage-v8 from 4.1.8 to 4.1.11 to resolve npm peer-dependency conflict
 - Updated actions to Node.js 24: checkout v6.0.3, setup-buildx-action v4.1.0, build-push-action v7.2.0
+- Stage 1 of .NET 11 Native AOT rewrite: solution scaffold, /ping, --self-test/--health-check
+- Replace Node Dockerfile with chiseled non-root .NET image and update compose
+- The .NET server targets linux-x64 only
+- README documents UID 1654 read-only container, /ping vs /health, and headers not forwarded
+- GraphQL request bodies are parsed once per request and shared by every policy check
+- The .NET server exits with codes 1-5 for credentials errors, checked by scripts/test-startup.sh
 ### Deprecated
 ### Removed
+- docker-publish.yml; the pre-release and release workflows build and publish the image
 ### Deployment Changes
 - Renamed GHCR image ghcr.io/credfeto/credfeto-github-api-proxy to ghcr.io/credfeto/github-api-proxy
 

@@ -5,7 +5,7 @@
 #
 # Prerequisites:
 #   1. Copy credentials.example.json to credentials.json and fill in values.
-#   2. Start the proxy: npm start
+#   2. Start the proxy (see README.md "Run"), with CREDENTIALS_FILE pointing at credentials.json.
 #   3. Set @proxyToken to the proxyToken value from credentials.json.
 
 @proxyHost = http://localhost:3000
@@ -18,6 +18,11 @@
 ### Health check — no authentication required
 # Expected: 200 {"status":"ok"}
 GET {{proxyHost}}/health
+
+### Ping (.NET server, used by the container HEALTHCHECK); no authentication required
+# Expected: 200 {"value":"pong"}
+GET {{proxyHost}}/ping
+Accept: application/json
 
 ###############################################################################
 # GraphQL (github.com path)
@@ -176,6 +181,19 @@ Content-Type: application/json
 
 ###
 
+### BLOCKED: update a git ref via the /repositories/{id} alias of the same endpoint
+# Expected: 403 {"message":"Operation blocked by proxy policy",...}
+PATCH {{proxyHost}}/repositories/123456789/git/refs/heads/main
+Authorization: Bearer {{proxyToken}}
+Content-Type: application/json
+
+{
+  "sha": "abc1234567890abcdef1234567890abcdef123456",
+  "force": false
+}
+
+###
+
 ### BLOCKED: write a file via Contents API
 # Expected: 403 {"message":"Operation blocked by proxy policy",...}
 PUT {{proxyHost}}/repos/credfeto/credfeto-github-api-proxy/contents/test.txt
@@ -225,6 +243,29 @@ Content-Type: application/json
       "repositoryId": "R_kgDOABCDEF",
       "name": "refs/heads/blocked-branch",
       "oid": "abc1234567890abcdef1234567890abcdef123456"
+    }
+  }
+}
+
+###
+
+### BLOCKED: GraphQL mutation updateRefs (batch ref update, blocked even under an alias)
+# Expected: 403 {"message":"Operation blocked by proxy policy",...}
+POST {{proxyHost}}/graphql
+Authorization: Bearer {{proxyToken}}
+Content-Type: application/json
+
+{
+  "query": "mutation UpdateRefs($input: UpdateRefsInput!) { refs: updateRefs(input: $input) { clientMutationId } }",
+  "variables": {
+    "input": {
+      "repositoryId": "R_kgDOABCDEF",
+      "refUpdates": [
+        {
+          "name": "refs/heads/main",
+          "afterOid": "abc1234567890abcdef1234567890abcdef123456"
+        }
+      ]
     }
   }
 }
@@ -320,6 +361,18 @@ Content-Type: application/json
 
 ###
 
+### BLOCKED: PR merge via the /repositories/{id} alias (merge state cannot be looked up)
+# Expected: 403 {"message":"Operation blocked by proxy policy",...}
+PUT {{proxyHost}}/repositories/123456789/pulls/1/merge
+Authorization: Bearer {{proxyToken}}
+Content-Type: application/json
+
+{
+  "merge_method": "merge"
+}
+
+###
+
 ### PR merge via GraphQL mergePullRequest — same gate as the REST endpoint above
 # Expected: 200/403 depending on the PR's mergeStateStatus (see README R3a)
 POST {{proxyHost}}/graphql
@@ -366,3 +419,27 @@ GET {{proxyHost}}/repos/credfeto/credfeto-github-api-proxy/issues
 # Expected: 401 {"message":"Invalid proxy token"}
 GET {{proxyHost}}/repos/credfeto/credfeto-github-api-proxy/issues
 Authorization: Bearer invalid-token-that-does-not-match-any-credential
+
+###############################################################################
+# Request body validation
+###############################################################################
+
+### Invalid JSON body: proxy returns 400 after authentication and before forwarding
+# Expected: 400 {"message":"Bad request: invalid JSON body"}
+POST {{proxyHost}}/repos/credfeto/credfeto-github-api-proxy/issues
+Authorization: Bearer {{proxyToken}}
+Content-Type: application/json
+
+{"title":
+
+###
+
+### BLOCKED: batched (array) GraphQL request, not supported by the proxy
+# Expected: 403 {"message":"Operation blocked by proxy policy",...}
+POST {{proxyHost}}/graphql
+Authorization: Bearer {{proxyToken}}
+Content-Type: application/json
+
+[
+  { "query": "query { viewer { login } }" }
+]

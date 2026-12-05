@@ -1,41 +1,21 @@
-FROM node:26-alpine AS builder
+# Build context is the published output folder (dotnet publish -r <rid> --self-contained), not the repository root
+FROM mcr.microsoft.com/dotnet/runtime-deps:11.0.0-resolute-chiseled
 
-WORKDIR /app
+WORKDIR /usr/src/app
 
-COPY package*.json esbuild.config.mjs ./
-RUN npm ci --ignore-scripts
-
-COPY tsconfig.json ./
-COPY src/ ./src/
-RUN npm run build
-
-# ── Test stage — Docker build fails here if any test fails ──────────────────
-FROM builder AS tester
-
-RUN npm test
-
-# Copy the startup-integration test script and run it against the built bundle.
-# This validates real process exit codes for all bad-config scenarios and
-# confirms the app starts successfully when given a valid credentials file.
-COPY scripts/test-startup.sh ./scripts/test-startup.sh
-RUN sh scripts/test-startup.sh
-
-
-FROM gcr.io/distroless/nodejs20-debian12:nonroot AS runtime
-
-WORKDIR /app
-
-# Copy from tester (not builder directly) so tests must pass before the image is assembled
-COPY --from=tester /app/dist/index.js ./
+# Bundle App and basic config
+COPY Credfeto.GitHub.Api.Proxy .
+COPY appsettings.json .
 
 ENV PORT=3000
-ENV NODE_ENV=production
 
-EXPOSE 3000
+USER 1654
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
- CMD ["/nodejs/bin/node", "-e", \
-   "require('http').get('http://localhost:3000/health', (r) => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
+# Fail the image build, not production, when the binary cannot start in this runtime image
+RUN [ "/usr/src/app/Credfeto.GitHub.Api.Proxy", "--self-test" ]
 
-# distroless runs as nonroot (uid 65532) by default
-CMD ["index.js"]
+EXPOSE 3000/tcp
+ENTRYPOINT [ "/usr/src/app/Credfeto.GitHub.Api.Proxy" ]
+
+# Perform a healthcheck.  note that ECS ignores this, so this is for local development
+HEALTHCHECK --interval=5s --timeout=2s --retries=3 --start-period=5s CMD [ "/usr/src/app/Credfeto.GitHub.Api.Proxy", "--health-check", "http://127.0.0.1:3000/ping" ]

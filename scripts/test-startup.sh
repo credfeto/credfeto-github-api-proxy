@@ -1,145 +1,168 @@
 #!/bin/sh
-# Startup integration tests run inside the Docker tester stage.
+# Startup tests run against the published server binary.
 #
-# Each test confirms the app exits (or starts) as expected for a given config.
-# Any failure causes this script to exit non-zero, which fails the Docker build.
+# Each test confirms the server exits (or starts) as expected for a given credentials setup.
+# Any failure makes this script exit non-zero.
 #
-# Exit-code contract (mirrors src/credentials.ts EXIT_CODES):
-#   1  – CREDENTIALS_FILE not set
-#   2  – credentials file is unreadable
-#   3  – credentials file is not valid JSON
-#   4  – credentials file is empty or structurally invalid
-#   5  – a proxyToken matches a real githubPat in the file
+# Exit-code contract (the CredentialsError values in src/Credfeto.GitHub.Api.Proxy.Policy):
+#   1  - CREDENTIALS_FILE not set
+#   2  - credentials file is unreadable
+#   3  - credentials file is not valid JSON
+#   4  - credentials file is empty or structurally invalid
+#   5  - a proxyToken matches a real githubPat in the file
+#
+# Usage: test-startup.sh <server-binary> [<passed-marker-file>]
+# Run it as a non-root user: root ignores file permissions, so the unreadable-file case would not fail.
 
 set -eu
 
-PASS=0
-FAIL=0
-STARTUP_TIMEOUT_SECONDS=10
-STARTUP_POLL_INTERVAL=0.5
-# Number of poll iterations derived from the two constants above (integer math: 10 / 0.5 = 20)
-STARTUP_MAX_POLLS=20
-
-# ── helpers ──────────────────────────────────────────────────────────────────
-
-# assert_exits_nonzero <label> <expected-exit-code> [env-overrides] node dist/index.js
-# Runs the app and checks that it exits with the given non-zero code.
-assert_exits_nonzero() {
-  label="$1"
-  expected_code="$2"
-  shift 2
-  printf "  Testing: %s ... " "$label"
-  actual_code=0
-  timeout 5 "$@" >/dev/null 2>&1 || actual_code=$?
-  if [ "$actual_code" -eq "$expected_code" ]; then
-    echo "PASS (exit $actual_code)"
-    PASS=$((PASS + 1))
+die() {
+  if [ -t 2 ]; then
+    printf '\n\033[31m✗\033[0m %s\n' "$*" >&2
   else
-    echo "FAIL (expected exit $expected_code, got $actual_code)"
-    FAIL=$((FAIL + 1))
+    printf '\n✗ %s\n' "$*" >&2
+  fi
+  exit 1
+}
+
+success() {
+  if [ -t 1 ]; then
+    printf '\n\033[32m✓\033[0m %s\n' "$*"
+  else
+    printf '\n✓ %s\n' "$*"
   fi
 }
 
-# assert_starts_ok <label> -- <command...>
-# Runs the app in the background, waits up to STARTUP_TIMEOUT_SECONDS for the
-# "listening" message, then kills it.  Fails if the message never appears.
+info() {
+  if [ -t 1 ]; then
+    printf '\n\033[32m→\033[0m %s\n' "$*"
+  else
+    printf '\n→ %s\n' "$*"
+  fi
+}
+
+if [ "$#" -lt 1 ]; then
+  die "Usage: $0 <server-binary> [<passed-marker-file>]"
+fi
+
+SERVER="$1"
+PASSED_MARKER="${2:-}"
+WORK_DIR="$(mktemp -d)"
+SUCCESS_PORT=3099
+STARTUP_MAX_POLLS=20
+STARTUP_POLL_INTERVAL=0.5
+
+PASS=0
+FAIL=0
+
+# record_failure <message> <captured-output-file>
+# Reports a failed test with the server output it captured.
+record_failure() {
+  info "FAIL: $1 -- captured output follows"
+  cat "$2" || true
+  FAIL=$((FAIL + 1))
+}
+
+# assert_exits_with <label> <expected-exit-code> <command...>
+# Runs the server and checks that it exits with the given code.
+assert_exits_with() {
+  label="$1"
+  expected_code="$2"
+  shift 2
+  info "Testing: $label"
+  actual_code=0
+  timeout 10 "$@" >"$WORK_DIR/output.log" 2>&1 || actual_code=$?
+  if [ "$actual_code" -eq "$expected_code" ]; then
+    success "PASS: $label (exit $actual_code)"
+    PASS=$((PASS + 1))
+  else
+    record_failure "$label (expected exit $expected_code, got $actual_code)" "$WORK_DIR/output.log"
+  fi
+}
+
+# assert_starts_ok <label> <command...>
+# Runs the server in the background, waits for its /ping endpoint to answer, then stops it.
 assert_starts_ok() {
   label="$1"
   shift
-  printf "  Testing: %s ... " "$label"
-  LOG=/tmp/startup-test-valid.log
-  : >"$LOG"
+  info "Testing: $label"
+  log="$WORK_DIR/startup.log"
 
-  "$@" >"$LOG" 2>&1 &
-  APP_PID=$!
-  FOUND=0
+  "$@" >"$log" 2>&1 &
+  app_pid=$!
+  found=0
   i=0
-  while [ $i -lt $STARTUP_MAX_POLLS ]; do
-    sleep $STARTUP_POLL_INTERVAL
-    if grep -q "GitHub API proxy listening" "$LOG" 2>/dev/null; then
-      FOUND=1
+  while [ "$i" -lt "$STARTUP_MAX_POLLS" ]; do
+    sleep "$STARTUP_POLL_INTERVAL"
+    if "$SERVER" --health-check "http://127.0.0.1:$SUCCESS_PORT/ping" >/dev/null 2>&1; then
+      found=1
       break
     fi
-    # Stop waiting if the process has already exited
-    if ! kill -0 "$APP_PID" 2>/dev/null; then
+    # Stop waiting if the server has already exited
+    if ! kill -0 "$app_pid" 2>/dev/null; then
       break
     fi
     i=$((i + 1))
   done
 
-  kill "$APP_PID" 2>/dev/null || true
-  wait "$APP_PID" 2>/dev/null || true
+  kill "$app_pid" 2>/dev/null || true
+  wait "$app_pid" 2>/dev/null || true
 
-  if [ "$FOUND" -eq 1 ]; then
-    echo "PASS"
+  if [ "$found" -eq 1 ]; then
+    success "PASS: $label"
     PASS=$((PASS + 1))
   else
-    echo "FAIL (ready message not seen within ${STARTUP_TIMEOUT_SECONDS} s)"
-    echo "  -- captured output --"
-    cat "$LOG" || true
-    FAIL=$((FAIL + 1))
+    record_failure "$label (/ping did not answer)" "$log"
   fi
 }
 
-# ── failure cases ─────────────────────────────────────────────────────────────
+info "Startup tests: failure cases (server should NOT start)"
 
-echo "=== Startup integration tests ==="
-echo ""
-echo "--- Failure cases (app should NOT start) ---"
-
-# 1. No CREDENTIALS_FILE set → exit 1
-assert_exits_nonzero \
+assert_exits_with \
   "No CREDENTIALS_FILE env var" 1 \
-  env -i PATH="$PATH" node dist/index.js
+  env -u CREDENTIALS_FILE "$SERVER"
 
-# 2a. CREDENTIALS_FILE points to a non-existent file → exit 2
-assert_exits_nonzero \
+assert_exits_with \
   "Credentials file does not exist" 2 \
-  env -i PATH="$PATH" CREDENTIALS_FILE=/tmp/no-such-file.json node dist/index.js
+  env CREDENTIALS_FILE="$WORK_DIR/no-such-file.json" "$SERVER"
 
-# 2b. CREDENTIALS_FILE points to a file that exists but is not readable → exit 2
-# Root bypasses file DAC on Linux, so we run the node process as a non-root user.
-adduser -D -H permtest 2>/dev/null || true
-touch /tmp/test-unreadable.json
-chmod 000 /tmp/test-unreadable.json
-assert_exits_nonzero \
-  "Credentials file exists but is not readable (EACCES)" 2 \
-  su -s /bin/sh -c "PATH=$PATH CREDENTIALS_FILE=/tmp/test-unreadable.json node /app/dist/index.js" permtest
-rm -f /tmp/test-unreadable.json
+printf '[]' >"$WORK_DIR/unreadable.json"
+chmod 000 "$WORK_DIR/unreadable.json"
+assert_exits_with \
+  "Credentials file exists but is not readable" 2 \
+  env CREDENTIALS_FILE="$WORK_DIR/unreadable.json" "$SERVER"
 
-# 3. Credentials file contains invalid JSON → exit 3
-printf 'not valid json{{' >/tmp/test-invalid-json.json
-assert_exits_nonzero \
+printf 'not valid json{{' >"$WORK_DIR/invalid-json.json"
+assert_exits_with \
   "Credentials file contains invalid JSON" 3 \
-  env -i PATH="$PATH" CREDENTIALS_FILE=/tmp/test-invalid-json.json node dist/index.js
+  env CREDENTIALS_FILE="$WORK_DIR/invalid-json.json" "$SERVER"
 
-# 4. Credentials file contains an empty array → exit 4
-printf '[]' >/tmp/test-empty.json
-assert_exits_nonzero \
+printf '[]' >"$WORK_DIR/empty.json"
+assert_exits_with \
   "Credentials file is an empty array" 4 \
-  env -i PATH="$PATH" CREDENTIALS_FILE=/tmp/test-empty.json node dist/index.js
+  env CREDENTIALS_FILE="$WORK_DIR/empty.json" "$SERVER"
 
-# 5. proxyToken equals githubPat → exit 5
-printf '[{"proxyToken":"same-token-abc","githubPat":"same-token-abc"}]' >/tmp/test-collision.json
-assert_exits_nonzero \
+printf '[{"proxyToken":"same-token-abc","githubPat":"same-token-abc"}]' >"$WORK_DIR/collision.json"
+assert_exits_with \
   "proxyToken matches githubPat" 5 \
-  env -i PATH="$PATH" CREDENTIALS_FILE=/tmp/test-collision.json node dist/index.js
+  env CREDENTIALS_FILE="$WORK_DIR/collision.json" "$SERVER"
 
-# ── success case ──────────────────────────────────────────────────────────────
+info "Startup tests: success case (server SHOULD start)"
 
-echo ""
-echo "--- Success case (app SHOULD start) ---"
-
-printf '[{"proxyToken":"fake-proxy-token-abc123","githubPat":"ghp_realValidToken456xyz"}]' >/tmp/test-valid.json
+printf '[{"proxyToken":"fake-proxy-token-abc123","githubPat":"ghp_realValidToken456xyz"}]' >"$WORK_DIR/valid.json"
 assert_starts_ok \
   "Valid credentials file" \
-  env -i PATH="$PATH" CREDENTIALS_FILE=/tmp/test-valid.json PORT=3099 node dist/index.js
+  env CREDENTIALS_FILE="$WORK_DIR/valid.json" PORT="$SUCCESS_PORT" "$SERVER"
 
-# ── summary ───────────────────────────────────────────────────────────────────
-
-echo ""
-echo "=== Results: $PASS passed, $FAIL failed ==="
+chmod 600 "$WORK_DIR/unreadable.json"
+rm -rf "$WORK_DIR"
 
 if [ "$FAIL" -gt 0 ]; then
-  exit 1
+  die "Startup tests: $PASS passed, $FAIL failed"
+fi
+
+success "Startup tests: $PASS passed, $FAIL failed"
+
+if [ -n "$PASSED_MARKER" ]; then
+  : >"$PASSED_MARKER"
 fi

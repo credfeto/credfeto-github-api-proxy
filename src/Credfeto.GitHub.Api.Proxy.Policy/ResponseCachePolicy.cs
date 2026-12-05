@@ -1,0 +1,44 @@
+using System;
+using System.Net.Http;
+using System.Text.RegularExpressions;
+
+namespace Credfeto.GitHub.Api.Proxy.Policy;
+
+public static partial class ResponseCachePolicy
+{
+    // graphQL is non-null only for a POST the request handler recognised as a GraphQL request, so the handler alone
+    // decides which paths are GraphQL ones.
+    public static bool IsCacheable(string method, GraphQLRequest? graphQL)
+    {
+        if (StringComparer.Ordinal.Equals(x: method, y: HttpMethod.Get.Method))
+        {
+            return true;
+        }
+
+        return StringComparer.Ordinal.Equals(x: method, y: HttpMethod.Post.Method) && IsGraphQLQuery(graphQL);
+    }
+
+    private static bool IsGraphQLQuery(GraphQLRequest? graphQL)
+    {
+        if (graphQL?.Query is not { } query)
+        {
+            return false;
+        }
+
+        return graphQL.Document is { } document
+            ? GraphQLMutationParser.ContainsOnlyQueries(document)
+            : !MutationOrSubscription().IsMatch(query);
+    }
+
+    // Only consulted when the document does not parse: a parsed document is cacheable only when every
+    // operation in it is a query, so a mutation after a comment, a fragment or another operation is never
+    // answered from the cache instead of reaching GitHub.
+    // The JavaScript original's \s includes the byte-order mark and its \b is ASCII-only;
+    // both are spelt out here so a BOM-prefixed or Unicode-suffixed mutation is never cached.
+    [GeneratedRegex(
+        pattern: @"^[\s﻿]*(?:mutation|subscription)(?![A-Za-z0-9_])",
+        options: RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture,
+        matchTimeoutMilliseconds: RegexTimeouts.MATCH_TIMEOUT_MILLISECONDS
+    )]
+    private static partial Regex MutationOrSubscription();
+}

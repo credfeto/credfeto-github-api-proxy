@@ -8,16 +8,16 @@
 
 ## Test Coverage
 
-- Every code path that runs at startup (`loadCredentials`, configuration parsing, middleware wiring) **must** have automated tests.
+- Every code path that runs at startup (`CredentialsLoader`, configuration parsing, endpoint wiring) **must** have automated tests.
 - Tests must cover all failure modes: missing file, unreadable file, invalid JSON, empty array, malformed entries.
 - Do not merge any change that reduces test coverage on the startup path.
-- Run the full test suite (`npm test`) locally and confirm it passes before pushing.
+- Run the full .NET test suite locally and confirm it passes before pushing.
 
 ## Blocked Operations
 
 - The proxy refuses every operation that pushes commits or moves refs, including pull request branch updates (`PUT /repos/:owner/:repo/pulls/:pull_number/update-branch` and the `updatePullRequestBranch` GraphQL mutation). The full list is in `README.md` (R2 and R3).
-- When blocking a new operation, add the rule to `src/blocklist.ts`, tests for it in `src/__tests__/blocklist.test.ts` and `src/__tests__/app.test.ts`, a row in the `README.md` tables, and a `BLOCKED:` example in `docs/github-api-proxy.http`.
-- GraphQL mutation detection must parse the document (`src/graphql-parse.ts`) rather than pattern-match it, and must fail closed when the document cannot be parsed.
+- When blocking a new operation, add the rule to `src/Credfeto.GitHub.Api.Proxy.Policy/RestBlocklist.cs` or `GraphQLBlocklist.cs`, tests for it in `src/Credfeto.GitHub.Api.Proxy.Policy.Tests/RestBlocklistTests.cs` or `GraphQLBlocklistTests.cs` and `src/Credfeto.GitHub.Api.Proxy.Tests/Forwarding/ProxyRequestHandlerTests.cs`, a row in the `README.md` tables, and a `BLOCKED:` example in `docs/github-api-proxy.http`.
+- GraphQL mutation detection must parse the document (`src/Credfeto.GitHub.Api.Proxy.Policy/GraphQLMutationParser.cs`) rather than pattern-match it, and must fail closed when the document cannot be parsed.
 
 ## Manual Operational Changes
 
@@ -42,5 +42,5 @@ Startup code must log enough information to diagnose failures without an agent p
 
 - Log which configuration source is being used (e.g. `CREDENTIALS_FILE=/proxy/credentials.json`).
 - Log the number of credential pairs loaded on success.
-- Log the full error message and the relevant config value (file path, env var name) on every failure before calling `process.exit(1)`.
-- Do **not** log credential values (tokens, PATs) — only metadata (file path, pair count, token prefix if needed for debugging).
+- Log the full error message and the relevant config value (file path, env var name) on every failure before exiting with a non-zero code.
+- Do **not** log credential values (tokens, PATs); log only metadata (file path, pair count, token prefix if needed for debugging).

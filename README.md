@@ -45,6 +45,11 @@ All of the following return **HTTP 403** with a JSON body explaining why:
 | `POST` | `/repos/:owner/:repo/merge-upstream` | Syncs a fork with its upstream, with no pull request or review involved |
 | `PUT` | `/repos/:owner/:repo/pulls/:pull_number/update-branch` | Merges or rebases the base branch into the pull request branch, pushing new commits to it |
 
+GitHub also serves every repository endpoint under the
+`/repositories/:repository_id/...` alias, so each `/repos/:owner/:repo/...`
+rule above blocks the same method on the `/repositories/:repository_id/...`
+form of the path too.
+
 **Read operations on the same paths are allowed** (e.g. `GET /repos/:owner/:repo/git/commits/:sha`).
 
 `PUT /repos/:owner/:repo/pulls/:pull_number/merge` (merging an actual pull
@@ -59,8 +64,11 @@ with no pull request/review involved, are blocked:
 | --- | --- |
 | `createCommitOnBranch` | Commits code directly via GraphQL |
 | `createRef` | Creates a branch or tag |
+| `createLinkedBranch` | Creates a branch linked to an issue |
 | `updateRef` | Advances a branch |
+| `updateRefs` | Advances, creates or deletes several branches or tags in one batch |
 | `deleteRef` | Deletes a branch or tag |
+| `revertPullRequest` | Creates a revert commit on a new branch |
 | `mergeBranch` | Merges a branch directly, with no pull request or review involved |
 | `updatePullRequestBranch` | Merges or rebases the base branch into a pull request branch, pushing new commits to it (any `updateMethod`) |
 
@@ -93,6 +101,11 @@ gate it would apply to a non-admin caller:
 3. Every other state (`BLOCKED`, `BEHIND`, `DIRTY`, `DRAFT`, `UNKNOWN`), and
    any lookup failure or timeout, returns **HTTP 403** — the proxy fails
    closed rather than risking a bypass.
+
+A REST merge through the numeric repository alias
+(`PUT /repositories/:repository_id/pulls/:pull_number/merge`) gives the proxy
+no owner and name to look the PR up by, so it always returns **HTTP 403**;
+use the `/repos/:owner/:repo/...` form of the endpoint instead.
 
 `enablePullRequestAutoMerge` / `disablePullRequestAutoMerge` are **not**
 gated: they schedule a merge for later rather than merging immediately, so a
@@ -154,15 +167,17 @@ path. This proxy speaks the `api.github.com` URL surface (so that requests
 forward 1:1 upstream), so without intervention every `gh` call against the
 proxy 404s.
 
-The fix is a tiny middleware in `src/app.ts` that strips `/api/v3` from
-incoming URLs before the auth/blocklist/forward pipeline sees them. Both
+The fix is `EnterprisePathNormalizer`
+(`src/Credfeto.GitHub.Api.Proxy.Policy/EnterprisePathNormalizer.cs`), which
+strips `/api/v3` from incoming URLs (and maps `/api/graphql` to `/graphql`)
+before the auth/blocklist/forward pipeline sees them. Both
 `/user` and `/api/v3/user` reach the same handler, are subject to the same
 auth, and are subject to the same blocklist (so `POST /api/v3/repos/o/r/git/commits`
 is still rejected).
 
 **Future maintenance note:** if GitHub ever introduces an `/api/v4/` REST
 surface and the gh CLI starts sending `/api/v4/...` to non-github.com hosts,
-add the new prefix to the `STRIP_PREFIXES` array in `src/app.ts`. The
+add the new prefix to `EnterprisePathNormalizer`. The
 GraphQL endpoint (`/graphql`) is independent of this REST versioning and
 needs no rewrite.
 
@@ -210,7 +225,7 @@ Agent / gh CLI
 
 ### Prerequisites
 
-- Node.js 20+
+- The .NET SDK version pinned in `src/global.json`
 - A GitHub PAT (classic with `repo`, `read:org`, `workflow` scopes, or a
   fine-grained PAT with Issues, Pull Requests, Actions, Workflows read/write
   as appropriate)
@@ -218,15 +233,35 @@ Agent / gh CLI
 ### Install
 
 ```sh
-npm install
+dotnet restore src/Credfeto.Template.slnx
 ```
 
 ### Configure
 
-```sh
-cp .env.example .env
-# Edit .env and fill in PROXY_TOKEN and GITHUB_PAT
-```
+Copy `credentials.example.json` to `credentials.json` and fill in your
+`{proxyToken, githubPat}` pairs (see [Credentials file](#credentials-file)).
+
+The proxy reads its settings from environment variables (or command-line
+arguments, or an optional `appsettings-local.json` next to the binary); it
+does not load a `.env` file itself. `.env.example` lists the settings:
+
+| Setting | Meaning |
+| --- | --- |
+| `CREDENTIALS_FILE` | Path to the credentials file (required) |
+| `PORT` | Port to listen on (default `3000`) |
+| `PUBLIC_BASE_SCHEME` | Scheme for rewritten URLs; see below |
+| `CACHE_TTL_SECONDS` | Seconds a cached response is served without asking GitHub, 1 to 86400 (default `60`) |
+| `CACHE_MAX_MEGABYTES` | Most memory, in MiB, the response cache holds, 1 to 65536 (default `256`); see below |
+
+#### Response cache size (`CACHE_MAX_MEGABYTES`)
+
+The response cache counts the size of each stored response body (and its
+cache key) against `CACHE_MAX_MEGABYTES`. When storing a response would go
+over the limit, the responses stored longest ago are dropped first, together
+with their ETags. A single response larger than the whole limit is passed to
+the client but not cached. A value outside the range stops the proxy at
+startup with `Invalid CACHE_MAX_MEGABYTES`; an invalid `CACHE_TTL_SECONDS`
+does the same with `Invalid CACHE_TTL_SECONDS`.
 
 #### Public URL scheme (`PUBLIC_BASE_SCHEME`)
 
@@ -253,14 +288,18 @@ sure the reverse proxy sets `X-Forwarded-Proto` (nginx:
 ### Run
 
 ```sh
-npm run dev          # development mode (tsx, no build step)
-npm run build && npm start   # production
+# Development
+CREDENTIALS_FILE=./credentials.json \
+  dotnet run --project src/Credfeto.GitHub.Api.Proxy/Credfeto.GitHub.Api.Proxy.csproj
+
+# Production: publish the Native AOT binary (see "Build and run" below) and run it
+CREDENTIALS_FILE=./credentials.json server-dist/linux-x64/Credfeto.GitHub.Api.Proxy
 ```
 
 ### Test
 
 ```sh
-npm test
+dotnet test src/Credfeto.Template.slnx
 ```
 
 Tests cover:
@@ -275,6 +314,41 @@ Tests cover:
 ---
 
 ## Docker
+
+The image is built from the .NET Native AOT server in
+`src/Credfeto.GitHub.Api.Proxy` on a chiseled, non-root runtime image. It
+listens on `PORT` (default `3000`). The image build runs the binary with
+`--self-test`, which loads its configuration, globalisation, cryptography and
+endpoint wiring without starting the server, and fails if any of those fail.
+The Dockerfile `HEALTHCHECK` runs it with `--health-check` against `/ping`.
+
+Health endpoints:
+
+| Endpoint | Used by | Response |
+| --- | --- | --- |
+| `/ping` | The image's own `HEALTHCHECK` | A JSON `pong` value for `GET`; no authentication needed |
+| `/health` | External monitors and load balancers (unchanged from the Node proxy) | `{"status":"ok"}` for `GET` or `HEAD`; no authentication needed |
+
+The Docker health check no longer calls `/health`, but `/health` stays
+available so existing external checks keep working.
+
+The container runs as the non-root UID **1654** on a read-only root
+filesystem (`read_only: true` in `docker-compose.yml`, with only `/tmp` as a
+`tmpfs`). Nothing is written inside the container, so mount the credentials
+file read-only and make sure UID 1654 can read it on the host (see
+[Credentials file](#credentials-file)).
+
+### Headers not forwarded to GitHub
+
+The proxy sends GitHub only its own credentials. It never forwards these
+client headers:
+
+- `Authorization`, which is replaced with the real PAT;
+- `Proxy-Authorization`;
+- `Cookie`.
+
+The Node proxy forwarded `Cookie` and `Proxy-Authorization`; the .NET proxy
+drops them, so a client that relied on them reaching GitHub must stop doing so.
 
 Both the fake proxy token and the real GitHub PAT are passed via a
 **credentials file** — never baked into the image.
@@ -295,7 +369,7 @@ template) with one or more `{proxyToken, githubPat}` pairs:
 
 > **File-permission requirement when running in Docker**
 >
-> The production container image runs as the `nonroot` user (UID **65532**).
+> The production container image runs as the non-root `app` user (UID **1654**).
 > The credentials file must be readable by that UID, so ensure it has at least
 > world-readable permissions on the host before mounting it:
 >
@@ -307,8 +381,22 @@ template) with one or more `{proxyToken, githubPat}` pairs:
 > will fail to start with:
 >
 > ```text
-> Failed to read credentials file: … Error: EACCES: permission denied, open '…'
+> Failed to load credentials: Failed to read credentials file: …: Access to the path '…' is denied.
 > ```
+
+If the credentials cannot be loaded the server writes one line to standard
+error and exits with a code that says why:
+
+| Exit code | Reason                                                  |
+| --------- | ------------------------------------------------------- |
+| 1         | `CREDENTIALS_FILE` is not set                           |
+| 2         | The credentials file cannot be read                     |
+| 3         | The credentials file is not valid JSON                  |
+| 4         | The credentials file is empty or not a list of pairs    |
+| 5         | A `proxyToken` is the same as a real `githubPat`        |
+
+`scripts/test-startup.sh` checks these exit codes against a published binary.
+Any other startup failure exits with 1.
 
 ### Build and run
 
@@ -316,7 +404,15 @@ template) with one or more `{proxyToken, githubPat}` pairs:
 # Ensure the credentials file is world-readable before mounting it
 chmod 644 credentials.json
 
-docker build -t github-api-proxy .
+# The image is runtime-only: publish the Native AOT binary first, then build
+# the image with the publish output as the build context (linux-x64 is the
+# only supported target)
+dotnet publish src/Credfeto.GitHub.Api.Proxy/Credfeto.GitHub.Api.Proxy.csproj \
+  --configuration Release \
+  --runtime linux-x64 \
+  --output server-dist/linux-x64
+
+docker build -t github-api-proxy -f Dockerfile server-dist/linux-x64
 
 docker run -p 3000:3000 \
   -e CREDENTIALS_FILE=/app/credentials.json \
@@ -327,8 +423,10 @@ docker run -p 3000:3000 \
 ### docker-compose / podman compose
 
 Copy `credentials.example.json` to `credentials.json`, fill in your tokens,
-make it readable, then bring the stack up with either Docker Compose or
-rootless Podman Compose: `docker-compose.yml` works unmodified with both.
+make it readable, publish the app to `server-dist/linux-x64` as shown in
+"Build and run" above (the compose file builds the image from that publish
+output), then bring the stack up with either Docker Compose or rootless
+Podman Compose: `docker-compose.yml` works unmodified with both.
 
 ```sh
 chmod 644 credentials.json
@@ -376,6 +474,11 @@ sets `CREDENTIALS_FILE` so the proxy reads tokens from it; no `PROXY_TOKEN` or
 - `X-Forwarded-Proto` is only trusted from loopback, link-local and private
   addresses, so a client connecting directly from a public address cannot
   choose the scheme of the URLs the proxy hands back.
-- The GraphQL inspection is pattern-matching, not a full GraphQL parser. It
-  covers all known GitHub git-write mutations. If GitHub adds new git-write
-  mutations in future, the blocklist in `src/blocklist.ts` must be updated.
+- The GraphQL inspection parses each query with a GraphQL parser
+  (`GraphQLMutationParser`) and checks the real names of the mutation's root
+  fields, so an alias does not hide a blocked mutation. A query that does not
+  parse fails closed: it is refused with 403 if any blocked mutation name
+  appears anywhere in it. The blocklist covers all known GitHub git-write
+  mutations. If GitHub adds new git-write
+  mutations in future, the blocklist in
+  `src/Credfeto.GitHub.Api.Proxy.Policy/GraphQLBlocklist.cs` must be updated.

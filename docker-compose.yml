@@ -1,12 +1,23 @@
 ---
 services:
   proxy:
-    build: .
+    # The image is built from the Native AOT publish output; see README.md "Build and run"
+    build:
+      context: ./server-dist/linux-x64
+      dockerfile: ../../Dockerfile
     ports:
       - "${PORT:-3000}:3000"
     environment:
       - PORT=3000
       - CREDENTIALS_FILE=/app/credentials.json
     volumes:
+      # The container runs as UID 1654, which must be able to read this file
       - ./credentials.json:/app/credentials.json:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
