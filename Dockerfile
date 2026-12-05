@@ -1,5 +1,5 @@
 # Build context is the published output folder (dotnet publish -r <rid> --self-contained), not the repository root
-FROM mcr.microsoft.com/dotnet/runtime-deps:11.0.0-resolute-chiseled
+FROM mcr.microsoft.com/dotnet/runtime-deps:11.0.0-resolute-chiseled@sha256:6ca827a98fb6dcdfc3da5d8b74582ec8851c19841aa5d7b7a8bab20e8ce7d029
 
 WORKDIR /usr/src/app
 
