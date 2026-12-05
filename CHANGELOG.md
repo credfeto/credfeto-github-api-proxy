@@ -33,6 +33,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - CACHE_MAX_MEGABYTES caps response cache memory (default 256 MiB), evicting oldest entries first
 - End-to-end smoke tests run the proxy over HTTP against a fake GitHub upstream
 ### Fixed
+- Log at Information by default and read the level from LOG_LEVEL instead of always Verbose (#274)
 - Accept /api/v3/ prefix that gh CLI prepends for non-github.com hosts
 - Graceful SIGTERM/SIGINT shutdown to prevent hang on docker compose stop
 - Request logging added to console for all forwarded requests
