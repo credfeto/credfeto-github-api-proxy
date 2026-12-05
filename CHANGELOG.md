@@ -64,7 +64,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - README documents UID 1654 read-only container, /ping vs /health, and headers not forwarded
 - GraphQL request bodies are parsed once per request and shared by every policy check
 - The .NET server exits with codes 1-5 for credentials errors, checked by scripts/test-startup.sh
-- TBD - to be finalized after review
+- Pinned the Docker runtime-deps base image by digest so builds use a verified image
 ### Deprecated
 ### Removed
 - docker-publish.yml; the pre-release and release workflows build and publish the image
