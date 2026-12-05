@@ -252,6 +252,7 @@ does not load a `.env` file itself. `.env.example` lists the settings:
 | `PUBLIC_BASE_SCHEME` | Scheme for rewritten URLs; see below |
 | `CACHE_TTL_SECONDS` | Seconds a cached response is served without asking GitHub, 1 to 86400 (default `60`) |
 | `CACHE_MAX_MEGABYTES` | Most memory, in MiB, the response cache holds, 1 to 65536 (default `256`); see below |
+| `LOG_LEVEL` | Least severe log level written: `Verbose`, `Debug`, `Information`, `Warning`, `Error` or `Fatal` (default `Information`); see below |
 
 #### Response cache size (`CACHE_MAX_MEGABYTES`)
 
@@ -262,6 +263,16 @@ with their ETags. A single response larger than the whole limit is passed to
 the client but not cached. A value outside the range stops the proxy at
 startup with `Invalid CACHE_MAX_MEGABYTES`; an invalid `CACHE_TTL_SECONDS`
 does the same with `Invalid CACHE_TTL_SECONDS`.
+
+#### Log level (`LOG_LEVEL`)
+
+The proxy writes log lines at `LOG_LEVEL` and above, `Information` when unset
+or empty. ASP.NET Core and the HTTP client log routing and connection detail
+below `Warning`, so those two stay at `Warning` unless `LOG_LEVEL` is `Debug`
+or `Verbose`, which turns their detail on too for troubleshooting. The value
+is case-insensitive; any other value (including a number) stops the proxy at
+startup with `Invalid LOG_LEVEL`. In docker compose, add `LOG_LEVEL=Debug` to
+the service's `environment` list and recreate the container.
 
 #### Public URL scheme (`PUBLIC_BASE_SCHEME`)
 
