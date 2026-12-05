@@ -48,8 +48,16 @@ public static class ServerStartup
 
     private static void ConfigureLogging(WebApplicationBuilder builder)
     {
+        // Serilog alone decides what is written (LOG_LEVEL), so no Microsoft.Extensions.Logging filter sits in front of it.
         _ = builder
             .Logging.ClearProviders()
-            .AddSerilog(logger: LoggingConfig.CreateConfiguration().CreateLogger(), dispose: true);
+            .SetMinimumLevel(LogLevel.Trace)
+            .AddSerilog(
+                logger: LoggingConfig
+                    .CreateConfiguration(builder.Configuration[LoggingConfig.LOG_LEVEL_SETTING])
+                    .CreateLogger(),
+                dispose: true
+            );
+        _ = builder.Services.Configure<LoggerFilterOptions>(static options => options.Rules.Clear());
     }
 }
