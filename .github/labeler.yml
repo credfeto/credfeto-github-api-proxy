@@ -12,6 +12,14 @@
   - any: ['CHANGELOG.md']
 "Config Change":
   - any: ['src/**/*.json', '!src/global.json']
+"credfeto-github-api-proxy":
+  - any: ['src/Credfeto.GitHub.Api.Proxy/**/*']
+"credfeto-github-api-proxy-policy":
+  - any: ['src/Credfeto.GitHub.Api.Proxy.Policy/**/*']
+"credfeto-github-api-proxy-policy-tests":
+  - any: ['src/Credfeto.GitHub.Api.Proxy.Policy.Tests/**/*']
+"credfeto-github-api-proxy-tests":
+  - any: ['src/Credfeto.GitHub.Api.Proxy.Tests/**/*']
 "dotnet":
   - any: ['src/**/*.csproj']
 "Editorconfig":

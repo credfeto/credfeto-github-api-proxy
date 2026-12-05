@@ -44,6 +44,22 @@
   color: "d8bb50"
   description: "Configuration files changes"
 
+- name: "credfeto-github-api-proxy"
+  color: "96f7d2"
+  description: "Changes in Credfeto.GitHub.Api.Proxy project"
+
+- name: "credfeto-github-api-proxy-policy"
+  color: "96f7d2"
+  description: "Changes in Credfeto.GitHub.Api.Proxy.Policy project"
+
+- name: "credfeto-github-api-proxy-policy-tests"
+  color: "0e8a16"
+  description: "Changes in Credfeto.GitHub.Api.Proxy.Policy.Tests project"
+
+- name: "credfeto-github-api-proxy-tests"
+  color: "0e8a16"
+  description: "Changes in Credfeto.GitHub.Api.Proxy.Tests project"
+
 - name: "dependencies"
   color: "0366d6"
   description: "Updates to dependencies"
