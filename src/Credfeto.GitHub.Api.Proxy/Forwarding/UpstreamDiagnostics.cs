@@ -1,5 +1,6 @@
 using System;
 using System.Buffers;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Text;
 using System.Text.Json;
@@ -14,16 +15,13 @@ public static class UpstreamDiagnostics
 {
     private const string REDACTED = "[REDACTED]";
 
-    private static readonly IReadOnlySet<string> SensitiveHeaders = new HashSet<string>(
-        collection:
-        [
-            HeaderNames.Authorization,
-            HeaderNames.ProxyAuthorization,
-            HeaderNames.Cookie,
-            HeaderNames.SetCookie,
-        ],
-        comparer: StringComparer.OrdinalIgnoreCase
-    );
+    private static readonly IReadOnlySet<string> SensitiveHeaders = new[]
+    {
+        HeaderNames.Authorization,
+        HeaderNames.ProxyAuthorization,
+        HeaderNames.Cookie,
+        HeaderNames.SetCookie,
+    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     public static string Describe(
         string method,
