@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
@@ -33,30 +34,27 @@ public static class ProxyHeaders
 
     // The proxy chooses the upstream host and credentials itself, forces an identity encoding so JSON bodies
     // can be rewritten, never forwards client credentials (Authorization, Proxy-Authorization, Cookie), sends its own If-None-Match and never passes on the client's forwarding chain.
-    private static readonly IReadOnlySet<string> ExcludedRequestHeaders = new HashSet<string>(
-        collection:
-        [
-            HeaderNames.Host,
-            HeaderNames.Authorization,
-            HeaderNames.ProxyAuthorization,
-            HeaderNames.Cookie,
-            HeaderNames.IfNoneMatch,
-            "x-forwarded-for",
-            "x-forwarded-host",
-            X_FORWARDED_PROTO,
-            HeaderNames.AcceptEncoding,
-            HeaderNames.ContentLength,
-            HeaderNames.TE,
-            HeaderNames.Expect,
-            .. HopByHopHeaders,
-        ],
-        comparer: StringComparer.OrdinalIgnoreCase
-    );
+    private static readonly IReadOnlySet<string> ExcludedRequestHeaders = new[]
+    {
+        HeaderNames.Host,
+        HeaderNames.Authorization,
+        HeaderNames.ProxyAuthorization,
+        HeaderNames.Cookie,
+        HeaderNames.IfNoneMatch,
+        "x-forwarded-for",
+        "x-forwarded-host",
+        X_FORWARDED_PROTO,
+        HeaderNames.AcceptEncoding,
+        HeaderNames.ContentLength,
+        HeaderNames.TE,
+        HeaderNames.Expect,
+    }
+        .Concat(HopByHopHeaders)
+        .ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     // Kestrel frames the response to the client itself, so the upstream connection's framing is dropped.
-    private static readonly IReadOnlySet<string> HopByHopResponseHeaders = new HashSet<string>(
-        collection: HopByHopHeaders,
-        comparer: StringComparer.OrdinalIgnoreCase
+    private static readonly IReadOnlySet<string> HopByHopResponseHeaders = HopByHopHeaders.ToFrozenSet(
+        StringComparer.OrdinalIgnoreCase
     );
 
     public static void CopyRequestHeaders(IHeaderDictionary source, HttpRequestMessage destination)
