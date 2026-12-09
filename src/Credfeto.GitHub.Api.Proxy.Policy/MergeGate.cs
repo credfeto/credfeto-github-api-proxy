@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -39,10 +40,12 @@ public static partial class MergeGate
 
     private static readonly IReadOnlyList<string> MergePullRequestMutation = [MERGE_PULL_REQUEST_MUTATION];
 
-    private static readonly IReadOnlySet<string> AllowedMergeStates = new HashSet<string>(
-        collection: ["CLEAN", "HAS_HOOKS", "UNSTABLE"],
-        comparer: StringComparer.Ordinal
-    );
+    private static readonly IReadOnlySet<string> AllowedMergeStates = new[]
+    {
+        "CLEAN",
+        "HAS_HOOKS",
+        "UNSTABLE",
+    }.ToFrozenSet(StringComparer.Ordinal);
 
     public static BlockResult CheckMergeState(string? mergeStateStatus)
     {
