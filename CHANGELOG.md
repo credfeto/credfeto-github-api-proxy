@@ -68,6 +68,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - The .NET server exits with codes 1-5 for credentials errors, checked by scripts/test-startup.sh
 - Pinned the Docker runtime-deps base image by digest so builds use a verified image
 - SDK - Updated DotNet SDK to 11.0.101
+- Use FrozenSet for static header, segment and merge-state lookup sets
 ### Deprecated
 ### Removed
 - docker-publish.yml; the pre-release and release workflows build and publish the image
