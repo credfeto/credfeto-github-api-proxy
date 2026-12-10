@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using Credfeto.GitHub.Api.Proxy.Policy;
 
@@ -20,15 +21,17 @@ public static class RequestTargetNormalizer
 
     private const char FRAGMENT_SEPARATOR = '#';
 
-    private static readonly IReadOnlySet<string> SingleDotSegments = new HashSet<string>(
-        collection: [".", "%2e"],
-        comparer: StringComparer.OrdinalIgnoreCase
+    private static readonly IReadOnlySet<string> SingleDotSegments = new[] { ".", "%2e" }.ToFrozenSet(
+        StringComparer.OrdinalIgnoreCase
     );
 
-    private static readonly IReadOnlySet<string> DoubleDotSegments = new HashSet<string>(
-        collection: ["..", ".%2e", "%2e.", "%2e%2e"],
-        comparer: StringComparer.OrdinalIgnoreCase
-    );
+    private static readonly IReadOnlySet<string> DoubleDotSegments = new[]
+    {
+        "..",
+        ".%2e",
+        "%2e.",
+        "%2e%2e",
+    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     public static RequestTarget Normalize(string rawTarget)
     {
