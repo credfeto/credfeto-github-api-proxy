@@ -10,6 +10,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 
 ## [Unreleased]
 ### Security
+- Docker - move the runtime image to distroless cc-debian13 pinned by digest - #282
 - Block updatePullRequestBranch GraphQL mutation and PUT pulls/{n}/update-branch (#198)
 - Updated esbuild to 0.28.1 to fix dev server path traversal vulnerability (GHSA-g7r4-m6w7-qqqr)
 - Pin docker-publish.yml actions to commit SHAs and enable Dependabot github-actions updates
